@@ -685,6 +685,7 @@ const NAV: &[(&str, &[Page])] = &[
             page(SettingsTab::Themes, "Themes", "appearance", &[]),
             page(SettingsTab::ProcessViewer, "Process Viewer", "developer", &[]),
             page(SettingsTab::Experimental, "Experimental", "experimental", &[]),
+            page(SettingsTab::Update, "Update", icon::DOWNLOAD, &[]),
             page(SettingsTab::About, "About", icon::HELP, &[]),
         ],
     ),
@@ -1113,6 +1114,7 @@ impl Qucord {
                             SettingsTab::Experimental => self.experimental_tab(ui, &t),
                             SettingsTab::Plugins => self.plugins_tab(ui, &t),
                             SettingsTab::Themes => self.themes_tab(ui, &t),
+                            SettingsTab::Update => self.update_tab(ui, &t),
                             SettingsTab::About => self.about_tab(ui, &t),
                         }
                         ui.add_space(64.0);
@@ -4338,6 +4340,187 @@ impl Qucord {
             }
         }
     }
+
+    /// Settings → Update: the installed version, one-click updates (download,
+    /// swap the program, restart keeping login and settings) and the release
+    /// notes, in English, as written on GitHub.
+    fn update_tab(&mut self, ui: &mut Ui, t: &Theme) {
+        use crate::updater::Status;
+        let current = env!("CARGO_PKG_VERSION");
+        heading(ui, t, "Update");
+        ui.horizontal(|ui| {
+            ui.add(egui::Image::new(super::badges::qucord_icon()).fit_to_exact_size(vec2(64.0, 64.0)));
+            ui.add_space(12.0);
+            ui.vertical(|ui| {
+                ui.add_space(10.0);
+                ui.label(RichText::new("Qucord").font(bold_font(24.0)).color(t.header_primary));
+                ui.label(RichText::new(crate::i18n::trf("Version {version}", &[("version", &current)])).size(14.0).color(t.text_muted));
+            });
+        });
+        ui.add_space(16.0);
+        let Some((status, installed_here, automatic, beta)) = self.updater.as_ref().map(|u| (u.status(), u.installs(), u.enabled(), u.beta())) else {
+            note(ui, t, "Updates aren't available in this build.");
+            return;
+        };
+        // Opening the page looks for a new version once.
+        if matches!(status, Status::Idle) {
+            if let Some(u) = &self.updater {
+                u.check_now();
+            }
+        }
+        let mb = |bytes: u64| bytes as f64 / (1024.0 * 1024.0);
+        let (title, desc) = match &status {
+            Status::Idle => (format!("Qucord {current}"), String::new()),
+            Status::Checking => ("Checking for updates\u{2026}".into(), String::new()),
+            Status::UpToDate(at) => {
+                let clock = crate::dates::format(at, crate::dates::Format::Time);
+                ("Qucord is up to date".into(), crate::i18n::trf("Latest version installed. Checked at {clock}.", &[("clock", &clock)]))
+            }
+            Status::Downloading { version, done, total } => (
+                crate::i18n::trf("Downloading Qucord {version}\u{2026}", &[("version", version)]),
+                crate::i18n::trf("{done} of {total} MB", &[("done", &format!("{:.1}", mb(*done))), ("total", &format!("{:.1}", mb(*total)))]),
+            ),
+            Status::Installing(version) => (crate::i18n::trf("Installing Qucord {version}\u{2026}", &[("version", version)]), "Qucord restarts by itself as soon as it's in place.".into()),
+            Status::Ready(version) => (
+                crate::i18n::trf("Qucord {version} is ready", &[("version", version)]),
+                "It's installed and starts the next time Qucord does. Restart to use it now: your login and settings stay as they are.".into(),
+            ),
+            Status::Found(version) => (
+                crate::i18n::trf("Qucord {version} is out", &[("version", version)]),
+                "Click Update: Qucord downloads it, puts it in place and restarts by itself, keeping your login, settings and plugins.".into(),
+            ),
+            Status::Available(version) => (
+                crate::i18n::trf("Qucord {version} is out", &[("version", version)]),
+                "This copy can't update itself here: get the new version from the releases page.".into(),
+            ),
+            Status::Failed(e) => ("Couldn't update".into(), format!("{e}.")),
+        };
+        let busy = status.busy();
+        let ready = matches!(status, Status::Ready(_));
+        let found = matches!(status, Status::Found(_));
+        let available = if let Status::Available(v) = &status { Some(v.clone()) } else { None };
+        let label = if ready {
+            "Restart"
+        } else if found {
+            "Update"
+        } else if available.is_some() {
+            "Open Releases"
+        } else if busy {
+            "Please wait\u{2026}"
+        } else {
+            "Check for Updates"
+        };
+        let kind = if ready || found || available.is_some() { ButtonKind::Primary } else { ButtonKind::Secondary };
+        let clicked = button_row(ui, t, &title, &desc, label, kind);
+        if let Status::Downloading { done, total, .. } = &status {
+            let frac = (*done as f32 / (*total).max(1) as f32).clamp(0.0, 1.0);
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
+            ui.painter().rect_filled(rect, 4.0, overlay(0.12));
+            let mut fill = rect;
+            fill.set_width(rect.width() * frac);
+            ui.painter().rect_filled(fill, 4.0, t.accent);
+            ui.add_space(16.0);
+        }
+        if clicked && !busy {
+            if ready {
+                self.install_update(ui.ctx());
+            } else if found {
+                if let Some(u) = &self.updater {
+                    u.install_found();
+                }
+            } else if let Some(version) = available {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(crate::updater::release_page(&version)));
+            } else {
+                self.update_declined = None;
+                if let Some(u) = &self.updater {
+                    u.check_now();
+                }
+            }
+        }
+
+        divider(ui, t);
+        subheading(ui, t, "Automatic Updates");
+        let auto_desc = if installed_here {
+            "New versions are downloaded in the background and installed for the next time Qucord starts. Qucord looks for them on GitHub a minute after it starts and every 6 hours."
+        } else {
+            "Qucord looks on GitHub a minute after it starts and every 6 hours, and shows the green button at the top when a new version is out. Nothing is downloaded."
+        };
+        if let Some(on) = toggle_row(ui, t, "Update automatically", auto_desc, automatic) {
+            if let Some(u) = self.updater.as_mut() {
+                u.set_enabled(on);
+            }
+        }
+        let beta_desc = "Betas are early builds of the next version and can have bugs. Off, only full releases come; either way the next full release replaces a beta.";
+        if let Some(on) = toggle_row(ui, t, "Get beta updates", beta_desc, beta) {
+            if let Some(u) = self.updater.as_mut() {
+                u.set_beta(on);
+            }
+        }
+
+        divider(ui, t);
+        subheading(ui, t, "What's New");
+        let offered = match &status {
+            Status::Found(v) | Status::Available(v) | Status::Ready(v) => Some(v.clone()),
+            _ => None,
+        };
+        let shown_version = offered.unwrap_or_else(|| current.to_string());
+        let fetched = self.updater.as_ref().and_then(|u| u.release_notes(&shown_version));
+        let embedded = crate::changelog::notes(&shown_version).map(str::to_string);
+        if let Some(notes) = fetched.or(embedded) {
+            release_notes_ui(ui, t, &shown_version, &notes);
+        }
+        let entries = crate::changelog::RELEASES.iter().filter(|r| r.version != shown_version);
+        for release in entries {
+            release_notes_ui(ui, t, release.version, release.notes);
+        }
+    }
+}
+
+/// One release's notes on the Update page: its title and the release text
+/// (GitHub style "### Heading" and "- item" lines, **bold** and `code`).
+fn release_notes_ui(ui: &mut Ui, t: &Theme, version: &str, notes: &str) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(format!("Qucord {version}")).font(bold_font(16.0)).color(t.header_primary));
+        if version == env!("CARGO_PKG_VERSION") {
+            ui.label(RichText::new(crate::i18n::tr("Installed")).size(12.0).color(t.text_muted));
+        }
+    });
+    ui.add_space(4.0);
+    for line in notes.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(heading) = line.strip_prefix("### ").or_else(|| line.strip_prefix("## ")).or_else(|| line.strip_prefix("# ")) {
+            ui.add_space(8.0);
+            ui.label(RichText::new(strip_markdown(heading)).font(bold_font(14.0)).color(t.header_secondary));
+        } else if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label(RichText::new("\u{2022}").size(14.0).color(t.text_muted));
+                ui.add(egui::Label::new(RichText::new(strip_markdown(item)).size(14.0).color(t.text_normal)).wrap());
+            });
+            ui.add_space(2.0);
+        } else {
+            ui.add(egui::Label::new(RichText::new(strip_markdown(line)).size(14.0).color(t.text_muted)).wrap());
+            ui.add_space(2.0);
+        }
+    }
+    ui.add_space(12.0);
+}
+
+/// Release notes as plain text for the Update page: drops Markdown's bold,
+/// code and link marks.
+fn strip_markdown(s: &str) -> String {
+    let mut out = s.replace("**", "").replace('`', "").replace("__", "");
+    // [label](url) → label
+    while let Some(start) = out.find('[') {
+        let Some(mid) = out[start..].find("](") else { break };
+        let Some(end) = out[start + mid..].find(')') else { break };
+        let (label, rest) = (out[start + 1..start + mid].to_string(), out[start + mid + 2 + end..].to_string());
+        out = format!("{}{}{}", &out[..start], label, rest);
+    }
+    out
 }
 
 /// Settings → About's line about updates: (title, description).

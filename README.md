@@ -10,6 +10,8 @@
 
 Grab the latest `qucord.exe` from the [Releases](../../releases) page. No install needed: run it and log in.
 
+Qucord updates itself: open **Settings → Update** to check for a new version, read what changed and update with one click. It downloads the new `qucord.exe`, restarts and keeps your login, settings and plugins.
+
 ## Build from source
 
 You need Rust 1.98+ with the MSVC toolchain, plus CMake, NASM and LLVM on PATH.

@@ -23,14 +23,11 @@
 //! browser and version), the fetch metadata of a page calling its own API,
 //! and HTTP/2, which browsers use wherever the server offers it.
 //!
-//! So is the connection itself, for Discord's API: the TLS handshake and
-//! HTTP/2 settings of the browser named ([`browser_emulation`]). Fresh logins
-//! were ended about half a second after Qucord's first API request, even
-//! with all of the above (#153, #301), while the connection was still the
-//! system's (SChannel on Windows, OpenSSL on Linux) under a Chrome user agent:
-//! the one thing left that a browser's requests never look like. (The
-//! maintainer's decision, 2026-12-10; until then the connection was left as
-//! the system makes it.)
+//! The connection itself, for Discord's API, is wreq's own TLS stack
+//! (BoringSSL, as a browser's; HTTP/2 through ALPN). It is deliberately not
+//! wreq-util's emulated Chrome handshake: Discord's edge now answers that
+//! emulation with `403 internal network error` (code 40333) on every route,
+//! while the plain wreq connection with the same headers is accepted.
 //!
 //! A stale identity stands out too: Discord ships a new web build every day
 //! or two, and a client still claiming last month's build is a custom one.
@@ -65,8 +62,7 @@ use std::sync::RwLock;
 /// Chrome version advertised on Windows and Linux when the PC's own isn't
 /// known (stable on 2026-11-22).
 const CHROME_MAJOR: u32 = 156;
-/// Safari version advertised on macOS (and whose handshake
-/// [`browser_emulation`] uses there: change both together).
+/// Safari version advertised on macOS.
 const SAFARI_VERSION: &str = "18.5";
 /// Build number of the official web client when no newer one has been
 /// looked up (the stable web client's on 2026-12-20).
@@ -389,26 +385,6 @@ pub const WEBSOCKET_HEADER_ORDER: [&str; 11] = [
     "Sec-WebSocket-Key",
 ];
 
-/// The TLS handshake and HTTP/2 settings of the browser [`user_agent`]
-/// names, for connections to discord.com: Chrome's on Windows and Linux,
-/// Safari's on macOS. The profile's own headers are left out: Qucord sends
-/// the web client's, with the version it names.
-///
-/// Chrome 149 is wreq-util's newest profile; every one of its Chrome profiles
-/// since 132 has the same handshake and settings, which is why one that is
-/// a few versions behind the user agent still matches it.
-pub(crate) fn browser_emulation() -> wreq_util::Emulation {
-    use wreq_util::{Emulation, Platform, Profile};
-    let (profile, platform) = if cfg!(target_os = "macos") {
-        (Profile::Safari18_5, Platform::MacOS)
-    } else if cfg!(target_os = "linux") {
-        (Profile::Chrome149, Platform::Linux)
-    } else {
-        (Profile::Chrome149, Platform::Windows)
-    };
-    Emulation::builder().profile(profile).platform(platform).headers(false).build()
-}
-
 /// The current stable web client's build number, read the way a browser
 /// loading Discord gets it: the app page names its scripts, and the small
 /// error-reporting one carries the build number. No token, nothing about
@@ -459,12 +435,6 @@ pub(crate) fn identity_turn() -> std::sync::MutexGuard<'static, ()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_connection_is_the_named_browsers() {
-        // browser_emulation picks wreq-util's Safari 18.5 profile on macOS.
-        assert_eq!(SAFARI_VERSION, "18.5", "browser_emulation's Safari profile names another version");
-    }
 
     #[test]
     fn the_gateway_handshake_has_every_header_in_the_browsers_order() {

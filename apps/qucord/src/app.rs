@@ -72,6 +72,7 @@ pub enum SettingsTab {
     Experimental,
     Plugins,
     Themes,
+    Update,
     About,
 }
 
@@ -1557,7 +1558,7 @@ impl Qucord {
                 }
                 TrayAction::CheckForUpdates => {
                     self.show_window(ctx);
-                    self.settings_tab = SettingsTab::About;
+                    self.settings_tab = SettingsTab::Update;
                     self.settings_open = true;
                     if let Some(u) = &self.updater {
                         u.check_now();
@@ -3595,6 +3596,7 @@ impl Qucord {
                     "settings-plugins" => SettingsTab::Plugins,
                     "settings-process" => SettingsTab::ProcessViewer,
                     "settings-experimental" => SettingsTab::Experimental,
+                    "settings-update" => SettingsTab::Update,
                     "settings-language" => SettingsTab::Language,
                     _ => SettingsTab::Account,
                 };
@@ -6086,6 +6088,12 @@ impl eframe::App for Qucord {
             }
         }
         self.tray_actions(ctx);
+        // The Update page's download finished: restart into the new version
+        // (asking first when it would leave a call, as the title bar does).
+        if self.updater.as_ref().is_some_and(|u| u.take_restart()) {
+            log::info!("updater: restarting into the new version");
+            self.install_update(ctx);
+        }
         // Custom Keybinds' toggles pressed (in any app).
         let pressed = crate::hotkey::take_toggles();
         if pressed.any() && self.screen == Screen::Main && !self.recording_toggle_key() {

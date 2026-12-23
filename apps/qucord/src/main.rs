@@ -27,6 +27,7 @@ mod autostart;
 mod backdrop;
 mod backend;
 mod browser_locale;
+mod changelog;
 mod compress;
 mod dates;
 mod decompress;

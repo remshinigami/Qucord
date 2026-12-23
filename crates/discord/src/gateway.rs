@@ -708,11 +708,12 @@ async fn run_session<F>(
 where
     F: Fn(GatewayEvent) + Send + Sync,
 {
-    // Opened like the web client's socket: over the browser's TLS handshake,
-    // with the same user agent and origin as every REST request, and with
-    // the headers in the browser's order, not a bare handshake that no
-    // browser makes.
-    let builder = wreq::Client::builder().emulation(crate::fingerprint::browser_emulation());
+    // Opened like the web client's socket: same user agent and origin as
+    // every REST request, and the headers in the browser's order, not a bare
+    // handshake that no browser makes. The connection is wreq's plain
+    // BoringSSL one, like the REST client's (no browser emulation: Discord's
+    // edge refuses it with 403).
+    let builder = wreq::Client::builder();
     // Local test gateways must never send their fake login to a configured proxy.
     #[cfg(test)]
     let builder = builder.no_proxy();

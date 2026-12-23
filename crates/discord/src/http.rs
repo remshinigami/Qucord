@@ -1,8 +1,8 @@
 //! Discord REST client with 429 handling.
 //!
-//! Discord's API is reached over a connection shaped like the browser Qucord
-//! names (see `fingerprint::browser_emulation`); everything else goes through
-//! an ordinary client.
+//! Discord's API is reached over wreq's plain TLS/HTTP2 connection (BoringSSL,
+//! as a browser's) carrying the web client's headers; everything else goes
+//! through an ordinary client.
 
 use crate::model::{Gif, GuildProfile, Id, Message, OutgoingMessage, ReactionEmoji, Upload, UploadData, User, UserProfile, VoiceMessageMeta};
 use crate::{guard, ratelimit, reqlog};
@@ -654,6 +654,10 @@ fn sends_origin(method: &Method) -> bool {
 
 /// A request on `client` with `headers` (the identity's, and whatever the
 /// caller adds), the user agent and, for a write, the origin.
+///
+/// No browser emulation on the connection: Discord's edge answers its
+/// emulated Chrome handshake with 403 `internal network error` (code 40333),
+/// while the plain wreq handshake with these same headers is accepted.
 fn identified(client: &wreq::Client, method: Method, url: &str, headers: reqwest::header::HeaderMap) -> wreq::RequestBuilder {
     let origin = sends_origin(&method);
     let req = client.request(method, url).headers(headers).header("user-agent", crate::fingerprint::user_agent());
@@ -676,7 +680,6 @@ pub(crate) fn discord_client() -> wreq::Client {
     CLIENT
         .get_or_init(|| {
             wreq::Client::builder()
-                .emulation(crate::fingerprint::browser_emulation())
                 .cookie_store(true)
                 // (As before: a request that is redirected isn't followed.)
                 .redirect(wreq::redirect::Policy::none())
