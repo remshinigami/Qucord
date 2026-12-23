@@ -1,17 +1,17 @@
 //! What macOS's Now Playing shows (the song in Control Center: Music,
-//! Spotify, a browser tab…), read for RustCord as it changes.
+//! Spotify, a browser tab…), read for Qucord as it changes.
 //!
 //! Since macOS 15.4, MediaRemote (the private framework behind Now Playing)
-//! answers only programs whose bundle ID starts with "com.apple.", so RustCord
+//! answers only programs whose bundle ID starts with "com.apple.", so Qucord
 //! itself gets nothing from it. Apple's own /usr/bin/perl is such a program
-//! ("com.apple.perl5"): RustCord starts it with a short script that loads this
-//! library and calls `rustcord_nowplaying_run`, which reads MediaRemote from
+//! ("com.apple.perl5"): Qucord starts it with a short script that loads this
+//! library and calls `qucord_nowplaying_run`, which reads MediaRemote from
 //! inside perl and writes what it finds to stdout. The same route works on
 //! older macOS, so it's the only one.
 //!
 //! The approach is mediaremote-adapter's (github.com/ungive/mediaremote-adapter,
 //! BSD-3-Clause, by Jonas van den Berg and contributors), and so are the
-//! MediaRemote names used here; the code is RustCord's own.
+//! MediaRemote names used here; the code is Qucord's own.
 //!
 //! After each change (gathered for 150 ms: a new track changes its title,
 //! state and cover one after another) it writes one JSON line:
@@ -26,7 +26,7 @@
 //! `timestamp` the Unix ms when `elapsed` was true, `artwork_id` a hash of the
 //! cover (null without one) and `artwork` the cover itself, only when
 //! `artwork_id` changed. A line `null` when nothing plays. The process ends
-//! when stdout or stdin closes, so it never outlives RustCord.
+//! when stdout or stdin closes, so it never outlives Qucord.
 
 // Off macOS only the line format is built (for its tests).
 #![cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -36,4 +36,4 @@ mod line;
 mod mac;
 
 #[cfg(target_os = "macos")]
-pub use mac::rustcord_nowplaying_run;
+pub use mac::qucord_nowplaying_run;

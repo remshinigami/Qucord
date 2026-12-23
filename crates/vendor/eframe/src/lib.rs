@@ -176,7 +176,7 @@ mod native;
 #[cfg(feature = "persistence")]
 pub use native::file_storage::storage_dir;
 
-/// RustCord: see `native::glow_integration::DISPLAY_HZ`.
+/// Qucord: see `native::glow_integration::DISPLAY_HZ`.
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg(feature = "glow")]
 pub use native::DISPLAY_HZ;

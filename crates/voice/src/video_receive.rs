@@ -1,9 +1,9 @@
 // Adapted from Serein (https://github.com/ViceVerse-cz/Serein) at commit a0e72cc,
 // file `crates/discord-voice/src/video_receive.rs`.
-// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; RustCord's
+// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; Qucord's
 // modifications are under the same terms. See crates/voice/NOTICE.md.
 //
-// RustCord changes: H.264 only. Decoding uses Media Foundation (DXVA hardware, else its
+// Qucord changes: H.264 only. Decoding uses Media Foundation (DXVA hardware, else its
 // software decoder) on Windows with OpenH264 as the fallback, straight to bounded RGBA
 // pictures published for the UI (no I420 sink, no diagnostics); a decoder is replaced only
 // when it fails, never because of queueing; a backlog is decoded without being shown;
@@ -497,7 +497,7 @@ impl Receivers {
     }
     /// Ask every announced sender for a keyframe without refusing the pictures that keep
     /// arriving. Used when video stops without the depacketizer seeing loss, which no
-    /// per-picture signal would ever reveal. Refusing them here (as RustCord did until
+    /// per-picture signal would ever reveal. Refusing them here (as Qucord did until
     /// 0.4.50) re-armed the wait while a requested keyframe sat in playout, so every
     /// picture after it was dropped and video ran at one keyframe a second.
     pub fn request_refresh_all(&mut self) {
@@ -680,7 +680,7 @@ pub(crate) fn spawn_decoder(sink: VideoSink) -> Result<(DecoderQueue, Lost), &'s
     #[cfg(test)]
     let (completed, completion) = sync_channel(1);
     let worker = std::thread::Builder::new()
-        .name("rustcord-video-decode".into())
+        .name("qucord-video-decode".into())
         .spawn(move || {
             decode_loop(receive, &sink, &report, &thread_counters, &thread_pending);
             // Signal only after every decoder has been released.

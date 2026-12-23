@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://rustcord.app/sitemap.xml
+Sitemap: https://github.com/remshinigami/Qucord/sitemap.xml

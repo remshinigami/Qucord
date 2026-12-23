@@ -1,24 +1,24 @@
-//! rustcord-sign: signs RustCord's release downloads for the auto-updater.
+//! qucord-sign: signs Qucord's release downloads for the auto-updater.
 //!
-//! An installed RustCord updates itself (apps/rustcord/src/updater.rs), and
+//! An installed Qucord updates itself (apps/qucord/src/updater.rs), and
 //! installs a new version only if its download carries a signature made with
-//! RustCord's update key: `<download>.sig`, published beside it (the Windows
+//! Qucord's update key: `<download>.sig`, published beside it (the Windows
 //! installer, the Linux .tar.gz and the macOS .dmg each have one). Taking
 //! over the GitHub account or a release isn't enough to push code to every
-//! RustCord: the key never leaves the maintainer's PC. It's kept in a file
+//! Qucord: the key never leaves the maintainer's PC. It's kept in a file
 //! sealed to their Windows account (DPAPI), outside the repository.
 //!
 //! ```text
-//! rustcord-sign keygen                  make the key, once (prints the public key for updater.rs)
-//! rustcord-sign sign <file> <version>   write <file>.sig
-//! rustcord-sign public                  print the public key
-//! rustcord-sign export                  print the secret key, for a backup kept offline
-//! rustcord-sign import                  seal a secret key (hex, on standard input) as the key
+//! qucord-sign keygen                  make the key, once (prints the public key for updater.rs)
+//! qucord-sign sign <file> <version>   write <file>.sig
+//! qucord-sign public                  print the public key
+//! qucord-sign export                  print the secret key, for a backup kept offline
+//! qucord-sign import                  seal a secret key (hex, on standard input) as the key
 //! ```
 //!
-//! The key file is `%USERPROFILE%\.rustcord-release\update-key` (not under
+//! The key file is `%USERPROFILE%\.qucord-release\update-key` (not under
 //! AppData, which packaged apps see a copy of), or the file
-//! `RUSTCORD_UPDATE_KEY` names. build-installer.cmd signs the installer with
+//! `QUCORD_UPDATE_KEY` names. build-installer.cmd signs the installer with
 //! it when it's there; sign-release-downloads.ps1 signs the Linux and macOS
 //! downloads that GitHub Actions attached to a draft release.
 
@@ -34,23 +34,23 @@ fn main() -> ExitCode {
         ["public"] => load().map(|key| println!("{}", hex(key.verifying_key().as_bytes()))),
         ["export"] => load().map(|key| println!("{}", hex(&key.to_bytes()))),
         ["import"] => import(),
-        _ => Err("usage: rustcord-sign keygen | sign <file> <version> | public | export | import".into()),
+        _ => Err("usage: qucord-sign keygen | sign <file> <version> | public | export | import".into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("rustcord-sign: {e}");
+            eprintln!("qucord-sign: {e}");
             ExitCode::FAILURE
         }
     }
 }
 
 fn key_file() -> Result<PathBuf, String> {
-    if let Some(path) = std::env::var_os("RUSTCORD_UPDATE_KEY") {
+    if let Some(path) = std::env::var_os("QUCORD_UPDATE_KEY") {
         return Ok(PathBuf::from(path));
     }
     let home = std::env::var_os("USERPROFILE").ok_or("USERPROFILE isn't set")?;
-    Ok(PathBuf::from(home).join(".rustcord-release").join("update-key"))
+    Ok(PathBuf::from(home).join(".qucord-release").join("update-key"))
 }
 
 fn keygen() -> Result<(), String> {
@@ -63,9 +63,9 @@ fn keygen() -> Result<(), String> {
     save(&path, &secret)?;
     let key = ed25519_dalek::SigningKey::from_bytes(&secret);
     println!("Key saved to {}", path.display());
-    println!("Public key (UPDATE_KEY in apps/rustcord/src/updater.rs):");
+    println!("Public key (UPDATE_KEY in apps/qucord/src/updater.rs):");
     println!("{}", hex(key.verifying_key().as_bytes()));
-    println!("Back it up offline (`rustcord-sign export`): without it, installed copies can't be updated any more.");
+    println!("Back it up offline (`qucord-sign export`): without it, installed copies can't be updated any more.");
     Ok(())
 }
 
@@ -106,16 +106,16 @@ fn sign(file: &str, version: &str) -> Result<(), String> {
     let signature = key.sign(update_message(version, &sha256).as_bytes());
     let out = format!("{file}.sig");
     std::fs::write(&out, format!("{}\n", hex(&signature.to_bytes()))).map_err(|e| format!("{out}: {e}"))?;
-    println!("Signed {file} as RustCord {version}");
+    println!("Signed {file} as Qucord {version}");
     Ok(())
 }
 
 /// What is signed: the version and the download's SHA-256 (lowercase hex),
 /// so a signed download can't be published again as another version. (The
-/// "RustCordSetup" prefix is the same for every download.) The
+/// "QucordSetup" prefix is the same for every download.) The
 /// updater builds the same text (`update_message` in updater.rs).
 fn update_message(version: &str, sha256: &str) -> String {
-    format!("RustCordSetup {version} {sha256}")
+    format!("QucordSetup {version} {sha256}")
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -180,7 +180,7 @@ mod tests {
     #[test]
     fn the_signed_text_is_the_updaters() {
         // The same text as updater.rs's test: the two must never differ.
-        assert_eq!(super::update_message("0.4.48", "ab01"), "RustCordSetup 0.4.48 ab01");
+        assert_eq!(super::update_message("0.4.48", "ab01"), "QucordSetup 0.4.48 ab01");
         assert_eq!(super::unhex("00ff10"), Some(vec![0, 255, 16]));
         assert_eq!(super::unhex("0"), None);
         assert_eq!(super::hex(&[0, 255, 16]), "00ff10");

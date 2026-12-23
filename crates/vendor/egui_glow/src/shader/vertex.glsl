@@ -13,18 +13,18 @@
 #endif
 
 uniform vec2 u_screen_size;
-// RustCord: physical pixels per point (a GpuShape's edge is one pixel wide).
+// Qucord: physical pixels per point (a GpuShape's edge is one pixel wide).
 uniform float u_pixels_per_point;
 I vec2 a_pos;
 I vec4 a_srgba; // 0-255 sRGB
 I vec2 a_tc;
-// RustCord: the GpuShape this vertex is a corner of (see epaint's mesh.rs):
+// Qucord: the GpuShape this vertex is a corner of (see epaint's mesh.rs):
 // half the quad's size in points, then its radius and code as plain numbers.
 I vec2 a_extent;
 I vec2 a_shape;
 O vec4 v_rgba_in_gamma;
 O vec2 v_tc;
-// RustCord: the pixel's place relative to the shape's centre (points); the
+// Qucord: the pixel's place relative to the shape's centre (points); the
 // shape's half size, corner radius and parameter (points); and its kind.
 O vec2 v_shape_pos;
 O vec4 v_shape;
@@ -39,7 +39,7 @@ void main() {
     v_rgba_in_gamma = a_srgba / 255.0;
     v_tc = a_tc;
 
-    // RustCord: decode the GpuShape. Its quad reaches past the shape by a
+    // Qucord: decode the GpuShape. Its quad reaches past the shape by a
     // margin worked out the same way as `GpuShape::margin`.
     float code = a_shape.y;
     float kind = mod(code, 4.0);

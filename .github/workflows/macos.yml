@@ -1,5 +1,5 @@
-# Builds RustCord for macOS on GitHub's machines: an Apple Silicon and an Intel
-# build, joined into one RustCord.app in a .dmg. Every run starts the app on a
+# Builds Qucord for macOS on GitHub's machines: an Apple Silicon and an Intel
+# build, joined into one Qucord.app in a .dmg. Every run starts the app on a
 # Mac and keeps screenshots of it; every push gets the .dmg under the run's
 # "Artifacts". A version tag (v1.2.3) also attaches it to that version's draft
 # release, next to the Windows installer; the release is published once
@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 env:
-  # The oldest macOS RustCord runs on, for Rust and the bundled C libraries alike.
+  # The oldest macOS Qucord runs on, for Rust and the bundled C libraries alike.
   MACOSX_DEPLOYMENT_TARGET: "11.0"
 
 jobs:
@@ -56,15 +56,15 @@ jobs:
         # The badge registry's address comes from a repository secret, like
         # registry-url.local on Windows; without it the build has no registry.
         env:
-          RUSTCORD_REGISTRY_URL: ${{ secrets.RUSTCORD_REGISTRY_URL }}
-        # And the Now Playing helper that goes in RustCord.app's Frameworks.
-        run: cargo build --locked --release -p rustcord -p nowplaying-mac-helper --target ${{ matrix.target }}
+          QUCORD_REGISTRY_URL: ${{ secrets.QUCORD_REGISTRY_URL }}
+        # And the Now Playing helper that goes in Qucord.app's Frameworks.
+        run: cargo build --locked --release -p qucord -p nowplaying-mac-helper --target ${{ matrix.target }}
 
       - uses: actions/upload-artifact@v7
         with:
-          name: rustcord-${{ matrix.target }}
+          name: qucord-${{ matrix.target }}
           path: |
-            target/${{ matrix.target }}/release/rustcord
+            target/${{ matrix.target }}/release/qucord
             target/${{ matrix.target }}/release/libnowplaying_mac_helper.dylib
           retention-days: 3
 
@@ -81,7 +81,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Test
-        run: cargo test --locked -p discord -p nowplaying -p nowplaying-mac-helper -p rencord -p voice -p rustcord -p egui-winit
+        run: cargo test --locked -p discord -p nowplaying -p nowplaying-mac-helper -p qucord -p voice -p qucord -p egui-winit
 
   package:
     needs: build
@@ -93,10 +93,10 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: rustcord-*
+          pattern: qucord-*
 
       - name: Package
-        run: sh packaging/macos/package.sh rustcord-aarch64-apple-darwin/rustcord rustcord-x86_64-apple-darwin/rustcord
+        run: sh packaging/macos/package.sh qucord-aarch64-apple-darwin/qucord qucord-x86_64-apple-darwin/qucord
 
       - name: Smoke test
         run: sh packaging/macos/smoke-test.sh
@@ -104,13 +104,13 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: rustcord-macos-smoke-test
+          name: qucord-macos-smoke-test
           path: dist/smoke/
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v7
         with:
-          name: rustcord-macos-universal
+          name: qucord-macos-universal
           path: |
             dist/*.dmg
             dist/*.dmg.sha256
@@ -127,7 +127,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: rustcord-macos-universal
+          name: qucord-macos-universal
           path: dist
 
       - name: Attach to the draft release

@@ -265,7 +265,7 @@ impl std::fmt::Debug for ColorImage {
 ///
 /// This is roughly interpreted as the opacity of a white image.
 ///
-/// RustCord: one byte per texel, holding the opacity the texture gets
+/// Qucord: one byte per texel, holding the opacity the texture gets
 /// (coverage shaped by [`Self::GAMMA`]) rather than the coverage as an `f32`.
 /// The painter used to make exactly that byte while uploading, so text looks
 /// the same, and the atlas takes a quarter of the memory (8192 texels wide, it
@@ -283,7 +283,7 @@ pub struct FontImage {
 }
 
 impl FontImage {
-    /// RustCord: coverage gamma 0.45 instead of epaint's 0.55, so text has
+    /// Qucord: coverage gamma 0.45 instead of epaint's 0.55, so text has
     /// the weight Chrome gives Discord's (measured against the web client:
     /// same ink at the same colour).
     pub const GAMMA: f32 = 0.45;

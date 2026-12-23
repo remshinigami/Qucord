@@ -1,10 +1,10 @@
-//! rustcord-uninstall.exe: removes what the installer put in place (the
+//! qucord-uninstall.exe: removes what the installer put in place (the
 //! program's files, the shortcuts and the Installed apps entry), closing
-//! RustCord first if it is open. Settings and the saved login are left alone
+//! Qucord first if it is open. Settings and the saved login are left alone
 //! unless the user ticks the box (or a script passes `--delete-data`); then
 //! every saved account is also logged out at Discord, so no token outlives it.
 //!
-//!   rustcord-uninstall.exe /S [--delete-data]
+//!   qucord-uninstall.exe /S [--delete-data]
 //!
 //! A program can't delete the folder it runs from, so the copy in the install
 //! folder hands over to a copy of itself in %TEMP%, which does the removing.
@@ -16,7 +16,7 @@ fn main() {}
 
 #[cfg(windows)]
 fn main() {
-    use rustcord_setup::*;
+    use qucord_setup::*;
     const REMOVE: i32 = 100;
     system_dlls_only();
     let opts = Options::from_args();
@@ -27,7 +27,7 @@ fn main() {
     if !opts.silent {
         i18n::load(&me);
         #[cfg(debug_assertions)]
-        if std::env::var_os("RUSTCORD_SETUP_PREVIEW").is_some() {
+        if std::env::var_os("QUCORD_SETUP_PREVIEW").is_some() {
             i18n::load_from_checkout();
         }
     }
@@ -38,8 +38,8 @@ fn main() {
         let Some(dir) = me.parent().map(|p| p.to_path_buf()) else { std::process::exit(1) };
         let mut delete_data = opts.delete_data;
         if !opts.silent {
-            let running = if running_from(&dir).is_empty() { String::new() } else { format!("\n\n{}", tr("RustCord is open and will be closed first.")) };
-            let page = Page::new(Icon::App, tr("Remove RustCord?"), format!("{}{running}", tr("This removes RustCord and its shortcuts from this computer.")))
+            let running = if running_from(&dir).is_empty() { String::new() } else { format!("\n\n{}", tr("Qucord is open and will be closed first.")) };
+            let page = Page::new(Icon::App, tr("Remove Qucord?"), format!("{}{running}", tr("This removes Qucord and its shortcuts from this computer.")))
                 .toggle(1, tr("Also delete my data"), tr("Settings, cache and saved logins, which are logged out too"), delete_data)
                 .button(REMOVE, tr("Remove"))
                 .button(CANCEL, tr("Cancel"))
@@ -50,13 +50,13 @@ fn main() {
             }
             delete_data = toggles.first().copied().unwrap_or(false);
             // A debug build can show its windows without removing anything.
-            if cfg!(debug_assertions) && std::env::var_os("RUSTCORD_SETUP_PREVIEW").is_some() {
-                info(tr("RustCord was removed"), tr("Your settings and login are kept, in case you install it again."));
+            if cfg!(debug_assertions) && std::env::var_os("QUCORD_SETUP_PREVIEW").is_some() {
+                info(tr("Qucord was removed"), tr("Your settings and login are kept, in case you install it again."));
                 return;
             }
         }
         // Deleting the saved login also ends those sessions at Discord, while
-        // RustCord is still here to do it: a token left anywhere stops working.
+        // Qucord is still here to do it: a token left anywhere stops working.
         if delete_data {
             log_out_everywhere(&dir);
         }
@@ -64,7 +64,7 @@ fn main() {
         let temp = temp_uninstaller();
         if let Err(e) = std::fs::copy(&me, &temp) {
             if !opts.silent {
-                error(tr("RustCord wasn't removed"), &trf("Couldn't start removing it: {e}", &[("e", &e.to_string())]));
+                error(tr("Qucord wasn't removed"), &trf("Couldn't start removing it: {e}", &[("e", &e.to_string())]));
             }
             std::process::exit(1);
         }
@@ -82,7 +82,7 @@ fn main() {
         std::process::exit(if cmd.spawn().is_ok() { 0 } else { 1 });
     };
 
-    // Second stage, from %TEMP%: only ever touch a folder that is a RustCord
+    // Second stage, from %TEMP%: only ever touch a folder that is a Qucord
     // install (it holds this uninstaller), and in it only the files the
     // installer wrote: anything else that was put there stays.
     if !dir.join(UNINSTALLER).is_file() {
@@ -99,19 +99,19 @@ fn main() {
         }
         if attempt < 20 || opts.silent {
             std::thread::sleep(std::time::Duration::from_millis(250));
-        } else if !retry(tr("RustCord is still running"), tr("Close it (also from the tray icon), then choose Retry.")) {
+        } else if !retry(tr("Qucord is still running"), tr("Close it (also from the tray icon), then choose Retry.")) {
             break;
         }
     }
     if removed {
-        // The login page's WebView2 folder that RustCord kept next to itself
-        // before 0.4.50 (RustCord removes it too, once it runs).
+        // The login page's WebView2 folder that Qucord kept next to itself
+        // before 0.4.50 (Qucord removes it too, once it runs).
         for folder in [format!("{EXE}.WebView2"), format!("{EXE}.WebView2.old")] {
             let _ = std::fs::remove_dir_all(dir.join(folder));
         }
         // (Fails, as it should, when the folder holds something else.)
         let _ = std::fs::remove_dir(&dir);
-        // "Automatically open RustCord when your computer starts up": no
+        // "Automatically open Qucord when your computer starts up": no
         // sign-in entry left pointing at the removed program.
         remove_from_startup(&dir);
         // The shortcuts and the Installed apps entry belong to the install
@@ -129,10 +129,10 @@ fn main() {
             let kept = if opts.delete_data { tr("Your settings, cache and saved login were deleted too.") } else { tr("Your settings and login are kept, in case you install it again.") };
             let path = dir.display().to_string();
             let folder = if dir.exists() { format!("\n\n{}", trf("The folder {path} holds other files and was left in place.", &[("path", &path)])) } else { String::new() };
-            info(tr("RustCord was removed"), &format!("{kept}{folder}"));
+            info(tr("Qucord was removed"), &format!("{kept}{folder}"));
         }
     } else if !opts.silent {
-        error(tr("RustCord wasn't removed"), &trf("Files in {path} are still in use.", &[("path", &dir.display().to_string())]));
+        error(tr("Qucord wasn't removed"), &trf("Files in {path} are still in use.", &[("path", &dir.display().to_string())]));
     }
     std::process::exit(if removed { 0 } else { 1 });
 }

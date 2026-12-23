@@ -1,6 +1,6 @@
-// RustCord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
+// Qucord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
 //! PulseAudio's client library, loaded when Go Live first captures other applications' sound
-//! instead of being linked: RustCord then starts on a system without `libpulse.so.0`, and
+//! instead of being linked: Qucord then starts on a system without `libpulse.so.0`, and
 //! only a share's sound needs it (a share without it goes on silent).
 //!
 //! The types and constants are `libpulse-sys`'s, which follow libpulse's headers; its
@@ -32,10 +32,10 @@ use std::{
 const LIBRARY: &str = "libpulse.so.0";
 const MISSING: &str = "PulseAudio's client library (libpulse.so.0) isn't installed";
 
-/// Declares the functions RustCord calls and loads them all, or none.
+/// Declares the functions Qucord calls and loads them all, or none.
 macro_rules! functions {
     ($($name:ident: fn($($arg:ty),*) $(-> $ret:ty)?;)*) => {
-        /// The libpulse functions RustCord calls, with their C signatures.
+        /// The libpulse functions Qucord calls, with their C signatures.
         pub(super) struct Pulse {
             $(pub(super) $name: unsafe extern "C" fn($($arg),*) $(-> $ret)?,)*
             /// Keeps the functions above loaded.
@@ -95,7 +95,7 @@ functions! {
 }
 
 /// libpulse, loaded on first use (from a capture thread, never the UI's). Not retried after a
-/// failure: installing the library takes a restart of RustCord, as for any library.
+/// failure: installing the library takes a restart of Qucord, as for any library.
 pub(super) fn library() -> Result<&'static Pulse, &'static str> {
     static PULSE: OnceLock<Option<Pulse>> = OnceLock::new();
     PULSE

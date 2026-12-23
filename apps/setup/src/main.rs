@@ -1,27 +1,27 @@
-//! RustCordSetup.exe: installs RustCord for the current user.
+//! QucordSetup.exe: installs Qucord for the current user.
 //!
 //! Double-click it for a window that asks where to install, whether to add a
-//! desktop shortcut and whether RustCord should keep itself up to date, shows
+//! desktop shortcut and whether Qucord should keep itself up to date, shows
 //! its progress and offers to start it; or run it from a script:
-//!   RustCordSetup.exe /S [--dir <folder>] [--no-desktop] [--no-launch]
+//!   QucordSetup.exe /S [--dir <folder>] [--no-desktop] [--no-launch]
 //!                        [--auto-update | --no-auto-update]
 //! Running it again over an existing install updates it. The window closes a
-//! running RustCord first; a silent update leaves it open, and the new
-//! version starts the next time RustCord does.
+//! running Qucord first; a silent update leaves it open, and the new
+//! version starts the next time Qucord does.
 //!
 //! The programs it installs are in a ZIP archive appended to this file by
-//! rustcord-pack (build-installer.cmd runs it), as in a self-extracting ZIP:
+//! qucord-pack (build-installer.cmd runs it), as in a self-extracting ZIP:
 //! any ZIP tool opens the installer and shows what it would install.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("RustCord's installer is for Windows.");
+    eprintln!("Qucord's installer is for Windows.");
 }
 
 #[cfg(windows)]
 mod setup {
-    use rustcord_setup::*;
+    use qucord_setup::*;
     use std::io::{Read, Write};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -31,9 +31,9 @@ mod setup {
     #[derive(Clone)]
     struct Payload {
         file: PathBuf,
-        rustcord: archive::Entry,
+        qucord: archive::Entry,
         uninstaller: archive::Entry,
-        /// RustCord's font for this window, when it was packed too.
+        /// Qucord's font for this window, when it was packed too.
         fonts: Vec<archive::Entry>,
     }
 
@@ -42,11 +42,11 @@ mod setup {
             let file = std::env::current_exe().map_err(|e| e.to_string())?;
             let entries = archive::entries(&file).map_err(|e| trf("This installer couldn't read itself ({e}). Download it again.", &[("e", &e.to_string())]))?;
             let find = |name: &str| entries.iter().find(|e| e.name == name).cloned();
-            let (Some(rustcord), Some(uninstaller)) = (find(EXE), find(UNINSTALLER)) else {
-                return Err(tr("This installer has no RustCord inside it. Build it with build-installer.cmd, which packs RustCord and the uninstaller into it.").into());
+            let (Some(qucord), Some(uninstaller)) = (find(EXE), find(UNINSTALLER)) else {
+                return Err(tr("This installer has no Qucord inside it. Build it with build-installer.cmd, which packs Qucord and the uninstaller into it.").into());
             };
             let fonts = FONT_FILES.iter().filter_map(|f| find(&format!("fonts/{f}"))).collect();
-            Ok(Self { file, rustcord, uninstaller, fonts })
+            Ok(Self { file, qucord, uninstaller, fonts })
         }
 
         /// The packed fonts' files (none if any is missing or damaged).
@@ -60,7 +60,7 @@ mod setup {
 
         /// The programs' size once installed, in bytes.
         fn size(&self) -> u64 {
-            self.rustcord.size + self.uninstaller.size
+            self.qucord.size + self.uninstaller.size
         }
     }
 
@@ -82,7 +82,7 @@ mod setup {
     /// progress from `from` to `to`.
     /// The file is written next to `path` first and swapped in when complete,
     /// so a failure leaves the installed one as it was. A file that is in use
-    /// (RustCord is running) can't be replaced but can be renamed: it is moved
+    /// (Qucord is running) can't be replaced but can be renamed: it is moved
     /// aside as `.old` (`.old2` if that one is in use too) and cleaned up by a
     /// later install; one that can't be moved in puts the old one back.
     fn unpack(archive: &Path, entry: &archive::Entry, path: &Path, job: &Job, (from, to): (u32, u32), cancellable: bool) -> Result<(), Failure> {
@@ -114,7 +114,7 @@ mod setup {
         // back if the new one can't be moved in (an antivirus holding it):
         // never no program at all.
         let swap = || -> std::io::Result<()> {
-            // `.old2` for when `.old` is still in use itself (by a RustCord
+            // `.old2` for when `.old` is still in use itself (by a Qucord
             // updated earlier and not restarted since).
             let asides = [path.with_extension("old"), path.with_extension("old2")];
             for old in &asides {
@@ -158,16 +158,16 @@ mod setup {
         result
     }
 
-    fn install(payload: &Payload, dir: &Path, desktop: bool, close_rustcord: bool, job: &Job) -> Result<(), Failure> {
+    fn install(payload: &Payload, dir: &Path, desktop: bool, close_qucord: bool, job: &Job) -> Result<(), Failure> {
         let updating = dir.join(EXE).exists();
         let result = (|| {
             std::fs::create_dir_all(dir).map_err(|e| Failure::Error(trf("Couldn't create {path}: {e}", &[("path", &dir.display().to_string()), ("e", &e.to_string())])))?;
-            if close_rustcord {
+            if close_qucord {
                 // (If it won't close, its file is moved aside instead.)
                 close_running(dir);
             }
             let exe = dir.join(EXE);
-            unpack(&payload.file, &payload.rustcord, &exe, job, (0, 950), true)?;
+            unpack(&payload.file, &payload.qucord, &exe, job, (0, 950), true)?;
             unpack(&payload.file, &payload.uninstaller, &dir.join(UNINSTALLER), job, (950, 980), false)?;
 
             let start = start_menu_link().ok_or(Failure::Error(tr("Couldn't find the Start menu folder.").into()))?;
@@ -181,7 +181,7 @@ mod setup {
                 }
             }
             let size_kb = (payload.size() / 1024) as u32;
-            register_uninstaller(dir, size_kb).map_err(|e| Failure::Error(trf("Couldn't add RustCord to Installed apps: {e}", &[("e", &e.to_string())])))?;
+            register_uninstaller(dir, size_kb).map_err(|e| Failure::Error(trf("Couldn't add Qucord to Installed apps: {e}", &[("e", &e.to_string())])))?;
             refresh_icons();
             job.progress.store(1000, Ordering::Relaxed);
             Ok(())
@@ -216,15 +216,15 @@ mod setup {
     }
 
     struct Wizard {
-        /// None only in a debug build's preview (`RUSTCORD_SETUP_PREVIEW`),
+        /// None only in a debug build's preview (`QUCORD_SETUP_PREVIEW`),
         /// which goes through the pages without installing anything.
         payload: Option<Payload>,
         dir: PathBuf,
         updating: bool,
         desktop: bool,
-        /// RustCord updates itself.
+        /// Qucord updates itself.
         auto_update: bool,
-        /// Offer to start RustCord at the end.
+        /// Offer to start Qucord at the end.
         offer_launch: bool,
         stage: Stage,
     }
@@ -238,20 +238,20 @@ mod setup {
                 // version again, or (worth a warning) a step back.
                 let (heading, about, go) = match installed_version(&self.dir) {
                     Some(old) if older(&old, VERSION) => {
-                        (trf("Update RustCord to {version}", &[version]), trf("Version {old} is installed. {kept}", &[("old", &old), ("kept", kept)]), tr("Update"))
+                        (trf("Update Qucord to {version}", &[version]), trf("Version {old} is installed. {kept}", &[("old", &old), ("kept", kept)]), tr("Update"))
                     }
                     Some(old) if older(VERSION, &old) => (
-                        trf("Go back to RustCord {version}?", &[version]),
+                        trf("Go back to Qucord {version}?", &[version]),
                         trf("A newer version, {old}, is installed. This replaces it with the older {version}. {kept}", &[("old", &old), version, ("kept", kept)]),
                         tr("Replace"),
                     ),
-                    Some(_) => (trf("Reinstall RustCord {version}", &[version]), trf("This version is already installed; its files are replaced. {kept}", &[("kept", kept)]), tr("Reinstall")),
-                    None => (trf("Update RustCord to {version}", &[version]), trf("RustCord is already installed here. {kept}", &[("kept", kept)]), tr("Update")),
+                    Some(_) => (trf("Reinstall Qucord {version}", &[version]), trf("This version is already installed; its files are replaced. {kept}", &[("kept", kept)]), tr("Reinstall")),
+                    None => (trf("Update Qucord to {version}", &[version]), trf("Qucord is already installed here. {kept}", &[("kept", kept)]), tr("Update")),
                 };
-                let running = if running_from(&self.dir).is_empty() { String::new() } else { format!("\n\n{}", tr("RustCord is open and will be closed first.")) };
+                let running = if running_from(&self.dir).is_empty() { String::new() } else { format!("\n\n{}", tr("Qucord is open and will be closed first.")) };
                 (heading, format!("{about}{running}"), go)
             } else {
-                (tr("Install RustCord").to_string(), tr("RustCord installs for your Windows account only, so it doesn't need administrator rights.").to_string(), tr("Install"))
+                (tr("Install Qucord").to_string(), tr("Qucord installs for your Windows account only, so it doesn't need administrator rights.").to_string(), tr("Install"))
             };
             let size = self.payload.as_ref().map_or(0, Payload::size);
             let mut note = trf("Needs {size}", &[("size", &amount(size.max(1024 * 1024)))]);
@@ -262,18 +262,18 @@ mod setup {
             Page::new(Icon::App, heading, text)
                 .step(0)
                 .folder(self.dir.display().to_string(), note, BROWSE)
-                .toggle(DESKTOP, tr("Desktop shortcut"), tr("Put RustCord on your desktop"), self.desktop)
-                .toggle(AUTO_UPDATE, tr("Automatic updates"), tr("Get new versions of RustCord as they come out"), self.auto_update)
+                .toggle(DESKTOP, tr("Desktop shortcut"), tr("Put Qucord on your desktop"), self.desktop)
+                .toggle(AUTO_UPDATE, tr("Automatic updates"), tr("Get new versions of Qucord as they come out"), self.auto_update)
                 .button(INSTALL, go)
                 .button(CANCEL, tr("Cancel"))
         }
 
         fn finished(&self) -> Page {
-            let heading = if self.updating { tr("RustCord is up to date") } else { tr("RustCord is installed") };
+            let heading = if self.updating { tr("Qucord is up to date") } else { tr("Qucord is installed") };
             let text = if self.desktop { tr("You'll find it in the Start menu and on your desktop.") } else { tr("You'll find it in the Start menu.") };
             let page = Page::new(Icon::Done, heading, text).step(2);
             if self.offer_launch {
-                page.button(LAUNCH, tr("Start RustCord")).button(FINISH, tr("Close"))
+                page.button(LAUNCH, tr("Start Qucord")).button(FINISH, tr("Close"))
             } else {
                 page.button(FINISH, tr("Finish"))
             }
@@ -295,14 +295,14 @@ mod setup {
                         *worker.result.lock().unwrap() = Some(result);
                     });
                     self.stage = Stage::Installing(job);
-                    let heading = if self.updating { tr("Updating RustCord…") } else { tr("Installing RustCord…") };
+                    let heading = if self.updating { tr("Updating Qucord…") } else { tr("Installing Qucord…") };
                     let text = trf("Copying files to {path}", &[("path", &short_path(&self.dir))]);
                     ui.navigate(Page::new(Icon::App, heading, text).step(1).progress().button(CANCEL, tr("Cancel")));
                     false
                 }
                 (Stage::Asking, BROWSE) => {
                     if let Some(mut picked) = pick_folder(ui.hwnd(), &self.dir) {
-                        // RustCord gets a folder of its own, not a place among
+                        // Qucord gets a folder of its own, not a place among
                         // other files (unless that is where it already is).
                         let own = picked.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(APP));
                         if !own && !picked.join(EXE).exists() {
@@ -340,7 +340,7 @@ mod setup {
             let Some(result) = job.result.lock().unwrap().take() else {
                 return;
             };
-            let not_done = if self.updating { tr("RustCord wasn't updated") } else { tr("RustCord wasn't installed") };
+            let not_done = if self.updating { tr("Qucord wasn't updated") } else { tr("Qucord wasn't installed") };
             match result {
                 Ok(()) => {
                     self.stage = Stage::Done;
@@ -371,7 +371,7 @@ mod setup {
         Ok(())
     }
 
-    /// A long folder path with its middle left out: "C:\…\Programs\RustCord".
+    /// A long folder path with its middle left out: "C:\…\Programs\Qucord".
     fn short_path(dir: &Path) -> String {
         let full = dir.display().to_string();
         let parts: Vec<&str> = full.split('\\').collect();
@@ -411,7 +411,7 @@ mod setup {
         let opts = Options::from_args();
         init_com();
         // A debug build can show its pages without anything packed into it.
-        let preview = cfg!(debug_assertions) && std::env::var_os("RUSTCORD_SETUP_PREVIEW").is_some();
+        let preview = cfg!(debug_assertions) && std::env::var_os("QUCORD_SETUP_PREVIEW").is_some();
         // The words in Windows' language (a script's silent install shows none).
         if !opts.silent {
             if let Ok(me) = std::env::current_exe() {
@@ -431,7 +431,7 @@ mod setup {
             Err(_) if preview => None,
             Err(e) => {
                 if !opts.silent {
-                    error(tr("RustCord can't be installed"), &e);
+                    error(tr("Qucord can't be installed"), &e);
                 }
                 std::process::exit(2);
             }
@@ -440,7 +440,7 @@ mod setup {
         let installed = registered_dir().filter(|d| d.join(EXE).exists());
         let Some(dir) = opts.dir.clone().or(installed).or_else(default_dir) else {
             if !opts.silent {
-                error(tr("RustCord can't be installed"), tr("Couldn't find your local Programs folder."));
+                error(tr("Qucord can't be installed"), tr("Couldn't find your local Programs folder."));
             }
             std::process::exit(1);
         };
@@ -449,7 +449,7 @@ mod setup {
         let desktop = !opts.no_desktop && (!updating || desktop_link().is_some_and(|l| l.exists()));
         if opts.silent {
             let Some(payload) = payload else { std::process::exit(2) };
-            // (RustCord's own updates come this way: what was chosen before is kept.)
+            // (Qucord's own updates come this way: what was chosen before is kept.)
             let installed = install(&payload, &dir, desktop, false, &Job::default());
             if let (Ok(()), Some(on)) = (&installed, opts.auto_update) {
                 let _ = set_auto_update(on);
@@ -465,7 +465,7 @@ mod setup {
         let (button, _) = run(first, &mut wizard);
         match wizard.stage {
             Stage::Done if !preview => {
-                // Saved before RustCord starts: it reads this as it opens.
+                // Saved before Qucord starts: it reads this as it opens.
                 let _ = set_auto_update(wizard.auto_update);
                 if button == LAUNCH {
                     let _ = std::process::Command::new(wizard.dir.join(EXE)).current_dir(&wizard.dir).spawn();

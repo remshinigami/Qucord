@@ -1,4 +1,4 @@
-// RustCord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
+// Qucord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
 //! Webcams on Linux: Video4Linux devices, found and read through GStreamer (its Good
 //! plugins). A camera is one more source for the pipeline that captures screens
 //! (`gstreamer_linux.rs`), so scaling, the preview and the encoders are shared with Go Live.
@@ -83,7 +83,7 @@ pub(super) fn find(id: u64, want: (u32, u32)) -> Result<Found, &'static str> {
         .ok_or(NOT_FOUND)
 }
 
-/// Every Video4Linux device with a picture RustCord can read. Asked of GStreamer's V4L2
+/// Every Video4Linux device with a picture Qucord can read. Asked of GStreamer's V4L2
 /// provider rather than its device monitor, which on PipeWire desktops lists screens being
 /// shared as cameras too.
 fn connected(want: (u32, u32)) -> Result<Vec<Found>, &'static str> {
@@ -345,7 +345,7 @@ mod tests {
             best("video/x-raw,width=640,height=480"),
             Some((640, 480, 0.0, false))
         );
-        // Nothing RustCord can read.
+        // Nothing Qucord can read.
         assert_eq!(best("video/x-h264,width=1280,height=720"), None);
         assert_eq!(
             best("video/x-raw(memory:DMABuf),width=640,height=480"),

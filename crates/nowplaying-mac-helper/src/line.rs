@@ -4,7 +4,7 @@
 use base64::Engine as _;
 use std::fmt::Write as _;
 
-/// The biggest cover sent (`nowplaying::MAX_COVER`, which RustCord checks too).
+/// The biggest cover sent (`nowplaying::MAX_COVER`, which Qucord checks too).
 pub(crate) const MAX_COVER: usize = 4 * 1024 * 1024;
 
 /// What MediaRemote's now playing info says.

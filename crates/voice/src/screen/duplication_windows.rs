@@ -82,7 +82,7 @@ pub(super) fn start(monitor: HMONITOR, flags: Flags) -> Result<Duplication, Box<
     // The screen is opened on the thread that uses it (Direct3D objects stay on one thread);
     // the flags follow once it's open, so a refusal leaves them here.
     let spawned = std::thread::Builder::new()
-        .name("rustcord-screen-duplication".into())
+        .name("qucord-screen-duplication".into())
         .spawn(move || {
             let monitor = HMONITOR(screen_id as *mut _);
             let screen = match Screen::open(monitor) {

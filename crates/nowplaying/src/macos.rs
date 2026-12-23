@@ -2,11 +2,11 @@
 //! browser tab…), with its title, artist, album, cover, state and timeline.
 //!
 //! Since macOS 15.4, MediaRemote (the private framework behind it) answers
-//! only Apple's own programs, so RustCord asks Apple's /usr/bin/perl to load
-//! its helper library (crates/nowplaying-mac-helper, in RustCord.app's
+//! only Apple's own programs, so Qucord asks Apple's /usr/bin/perl to load
+//! its helper library (crates/nowplaying-mac-helper, in Qucord.app's
 //! Contents/Frameworks) and reads what the helper writes: one JSON line per
 //! change, as MediaRemote reports them (nothing is polled). The helper ends
-//! when RustCord closes its stdin, or quits; one that ends by itself is
+//! when Qucord closes its stdin, or quits; one that ends by itself is
 //! started again, after 30 seconds and then less and less often.
 
 use crate::{Cover, Notify, Player};
@@ -25,7 +25,7 @@ const HELPER: &str = "libnowplaying_mac_helper.dylib";
 const MAX_LINE: u64 = crate::MAX_COVER as u64 / 3 * 4 + 64 * 1024;
 
 /// Perl's part: load the helper, and call it (it never returns).
-const LOADER: &str = r#"use DynaLoader; my $lib = DynaLoader::dl_load_file($ARGV[0], 0) or exit 1; my $run = DynaLoader::dl_find_symbol($lib, "rustcord_nowplaying_run") or exit 1; DynaLoader::dl_install_xsub("main::run", $run); main::run();"#;
+const LOADER: &str = r#"use DynaLoader; my $lib = DynaLoader::dl_load_file($ARGV[0], 0) or exit 1; my $run = DynaLoader::dl_find_symbol($lib, "qucord_nowplaying_run") or exit 1; DynaLoader::dl_install_xsub("main::run", $run); main::run();"#;
 
 pub(crate) struct Watcher {
     /// The helper running now (None between runs).
@@ -42,7 +42,7 @@ impl Watcher {
         let Some(helper) = helper() else {
             static TOLD: AtomicBool = AtomicBool::new(false);
             if !TOLD.swap(true, Ordering::Relaxed) {
-                log::info!("now playing: {HELPER} isn't next to RustCord, so macOS's Now Playing isn't read");
+                log::info!("now playing: {HELPER} isn't next to Qucord, so macOS's Now Playing isn't read");
             }
             return None;
         };
@@ -76,8 +76,8 @@ impl Drop for Watcher {
     }
 }
 
-/// The helper's library: in RustCord.app's Contents/Frameworks, or next to
-/// RustCord (a cargo build).
+/// The helper's library: in Qucord.app's Contents/Frameworks, or next to
+/// Qucord (a cargo build).
 fn helper() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
@@ -246,7 +246,7 @@ fn keep_cover(kept: Option<Art>, player: &str, artwork_id: Option<String>, artwo
 
 /// The names of the windows on screen. macOS gives other apps' window names
 /// only to apps with the Screen Recording permission (which Go Live asks
-/// for); without it this is mostly RustCord's own.
+/// for); without it this is mostly Qucord's own.
 pub(crate) fn window_titles() -> Vec<String> {
     /// kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements.
     const ON_SCREEN: u32 = (1 << 0) | (1 << 4);

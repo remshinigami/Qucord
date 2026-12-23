@@ -1,9 +1,9 @@
 // Adapted from Serein (https://github.com/ViceVerse-cz/Serein) at commit 5835bac,
 // file `crates/discord-voice/src/screen/audio_linux.rs`.
-// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; RustCord's
+// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; Qucord's
 // modifications are under the same terms. See crates/voice/NOTICE.md.
 //
-// RustCord changes: diagnostics removed; RustCord's own playback (ALSA through PipeWire or
+// Qucord changes: diagnostics removed; Qucord's own playback (ALSA through PipeWire or
 // PulseAudio, so its own process and binary) is what is left out; a stream that doesn't name
 // its process (native PipeWire players such as Spotify, and ALSA through PipeWire) is
 // identified by its client; libpulse is loaded when the capture starts instead of linked
@@ -139,7 +139,7 @@ impl Worker {
         let quit = Arc::new(AtomicBool::new(false));
         let quitting = quit.clone();
         let thread = std::thread::Builder::new()
-            .name("rustcord-screen-audio".into())
+            .name("qucord-screen-audio".into())
             .spawn(move || {
                 let ended = || stop.load(Ordering::Acquire) || quitting.load(Ordering::Acquire);
                 // No device/server access for a cancelled share. All native work stays off video/UI.
@@ -173,8 +173,8 @@ impl Drop for Worker {
 }
 
 /// Require an identifiable application, not a system/loopback stream that could contain the
-/// call. RustCord plays the call through ALSA, which PipeWire and PulseAudio list under
-/// RustCord's own process and binary.
+/// call. Qucord plays the call through ALSA, which PipeWire and PulseAudio list under
+/// Qucord's own process and binary.
 #[derive(Clone)]
 struct OwnApplication {
     pid: u32,
@@ -215,7 +215,7 @@ impl OwnApplication {
             && ![Some(binary), name, app_id]
                 .into_iter()
                 .flatten()
-                .any(|v| v.len() > 256 || v.to_ascii_lowercase().contains("rustcord"))
+                .any(|v| v.len() > 256 || v.to_ascii_lowercase().contains("qucord"))
     }
 }
 
@@ -622,7 +622,7 @@ impl Native {
             }
             native.context = (pa.pa_context_new)(
                 (pa.pa_mainloop_get_api)(native.mainloop),
-                c"RustCord".as_ptr(),
+                c"Qucord".as_ptr(),
             );
             if native.context.is_null()
                 || (pa.pa_context_connect)(
@@ -783,7 +783,7 @@ impl Capture {
         let stream = unsafe {
             (pa.pa_stream_new)(
                 native.context,
-                c"RustCord shared audio".as_ptr(),
+                c"Qucord shared audio".as_ptr(),
                 &spec,
                 null(),
             )
@@ -1197,17 +1197,17 @@ mod tests {
     fn application_isolation_and_bounded_stereo_mix() {
         let own = OwnApplication {
             pid: 42,
-            binary: "rustcord".into(),
+            binary: "qucord".into(),
         };
         assert!(!own.allows(Some("42"), Some("renamed-client"), None, None));
-        assert!(!own.allows(Some("999"), Some("rustcord"), None, None));
+        assert!(!own.allows(Some("999"), Some("qucord"), None, None));
         assert!(!own.allows(
             Some("999"),
             Some("other"),
-            Some("ALSA plug-in [rustcord]"),
+            Some("ALSA plug-in [qucord]"),
             None
         ));
-        assert!(!own.allows(Some("999"), Some("other"), None, Some("RustCord")));
+        assert!(!own.allows(Some("999"), Some("other"), None, Some("Qucord")));
         assert!(!own.allows(None, Some("game"), None, None));
         assert!(!own.allows(Some("123"), None, None, None));
         assert!(own.allows(Some("123"), Some("game"), None, None));
@@ -1249,8 +1249,8 @@ mod tests {
             assert_eq!(inputs[0].monitor.as_deref(), Some(c"game-output.monitor"));
             assert_eq!(inputs[0].name, "game", "without a name, the binary's");
             let selected = inputs[0].clone();
-            // A new RustCord playback stream reusing a former game index is never admitted.
-            set(props, c"application.process.binary", c"rustcord");
+            // A new Qucord playback stream reusing a former game index is never admitted.
+            set(props, c"application.process.binary", c"qucord");
             let mut list = new_list();
             listed(&mut list, &info);
             assert!(list.inputs().unwrap().is_empty());
@@ -1310,10 +1310,10 @@ mod tests {
             assert!(included(Some(&chosen[..]), &inputs[0]));
             assert!(!included(Some(&chosen[..1]), &inputs[0]));
             assert!(!included(Some(&[][..]), &inputs[0]));
-            // RustCord's own playback through ALSA: the same shape, from RustCord's process.
-            set(native, c"application.name", c"PipeWire ALSA [rustcord]");
+            // Qucord's own playback through ALSA: the same shape, from Qucord's process.
+            set(native, c"application.name", c"PipeWire ALSA [qucord]");
             set(client_props, c"application.process.id", c"42");
-            set(client_props, c"application.process.binary", c"rustcord");
+            set(client_props, c"application.process.binary", c"qucord");
             let mut list = new_list();
             listed(&mut list, &stream);
             listed_client(null_mut(), &client, 0, (&mut list as *mut Listing).cast());

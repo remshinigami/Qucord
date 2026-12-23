@@ -94,7 +94,7 @@ pub mod channel_kind {
         matches!(k, GUILD_FORUM | GUILD_MEDIA)
     }
     /// Kinds Discord's channel list shows (Guild Space, lobbies and kinds
-    /// newer than RustCord are left out, as Discord leaves out what it
+    /// newer than Qucord are left out, as Discord leaves out what it
     /// doesn't know).
     pub fn is_listed(k: u8) -> bool {
         matches!(
@@ -105,7 +105,7 @@ pub mod channel_kind {
     pub fn is_voice(k: u8) -> bool {
         matches!(k, GUILD_VOICE | GUILD_STAGE_VOICE)
     }
-    /// Channels whose message history RustCord can show.
+    /// Channels whose message history Qucord can show.
     pub fn is_text(k: u8) -> bool {
         matches!(k, GUILD_TEXT | DM | GROUP_DM | GUILD_ANNOUNCEMENT) || is_thread(k)
     }
@@ -1378,7 +1378,7 @@ pub struct Attachment {
     #[serde(deserialize_with = "null_default")]
     pub flags: u64,
     /// The version of Discord's sensitive-media scan that looked at it: none
-    /// yet, or -1 once RustCord stopped waiting for one (as Discord web does).
+    /// yet, or -1 once Qucord stopped waiting for one (as Discord web does).
     pub content_scan_version: Option<i64>,
 }
 
@@ -1658,7 +1658,7 @@ pub struct PastEdit {
     pub timestamp: Option<String>,
 }
 
-/// Client-side state attached to a message. Never sent to Discord; Rencord
+/// Client-side state attached to a message. Never sent to Discord; Qucord
 /// plugins write to it and the UI renders it.
 #[derive(Clone, Debug, Default)]
 pub struct LocalMeta {
@@ -2010,7 +2010,7 @@ pub struct Upload {
 pub enum UploadData {
     Memory(std::sync::Arc<[u8]>),
     Disk(std::path::PathBuf),
-    /// A file RustCord made for the upload (a compressed copy), deleted once
+    /// A file Qucord made for the upload (a compressed copy), deleted once
     /// the message box and any retry of the message let go of it.
     Temporary(std::sync::Arc<TempFile>),
 }
@@ -2053,7 +2053,7 @@ pub struct AllowedMentions {
     pub replied_user: bool,
 }
 
-/// A message about to be sent. Rencord `before_send` hooks may rewrite it.
+/// A message about to be sent. Qucord `before_send` hooks may rewrite it.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct OutgoingMessage {
     #[serde(skip)]

@@ -17,8 +17,8 @@ node_modules/
 # helper (and what it leaves behind), the icon-font builder's environment.
 /trailer/
 /free-disk-space.cmd
-rustcord.exe.keep
-/apps/rustcord/fonts/discord-icons-src/fontenv/
+qucord.exe.keep
+/apps/qucord/fonts/discord-icons-src/fontenv/
 
 # Left over from downloading a crate to vendor it.
 /crates/vendor/*/.cargo-ok

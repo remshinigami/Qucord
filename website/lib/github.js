@@ -5,13 +5,13 @@
 // addresses. Each isolate keeps the last answer for a few minutes, and keeps
 // serving it if GitHub can't be reached.
 
-export const REPO = "VRonGitHub/RustCord";
+export const REPO = "remshinigami/Qucord";
 export const REPO_URL = `https://github.com/${REPO}`;
 export const RELEASES_URL = `${REPO_URL}/releases`;
 
 const FEED_URL = `${RELEASES_URL}.atom`;
 const API_URL = `https://api.github.com/repos/${REPO}`;
-const HEADERS = { "User-Agent": "rustcord-site" };
+const HEADERS = { "User-Agent": "qucord-site" };
 const FRESH_MS = 5 * 60 * 1000;
 // On Cloudflare, good answers are also kept in the edge cache for 5 minutes, so a new
 // isolate rarely has to ask GitHub. (Outside Workers, fetch ignores this.)
@@ -42,14 +42,14 @@ const ARM64_SINCE = { order: [0, 4, 53, 1] };
 /** File names of a version's downloads, by system (the ARM64 ones only from 0.4.53 Beta 1). */
 export function files(version) {
   const names = {
-    windows: `RustCordSetup-${version}.exe`,
-    linux: `RustCord-${version}-linux-x86_64.tar.gz`,
-    macos: `RustCord-${version}-macos-universal.dmg`,
+    windows: `QucordSetup-${version}.exe`,
+    linux: `Qucord-${version}-linux-x86_64.tar.gz`,
+    macos: `Qucord-${version}-macos-universal.dmg`,
   };
   const release = parseTag(`v${version}`);
   if (release && !isNewer(ARM64_SINCE, release)) {
-    names["windows-arm64"] = `RustCordSetup-${version}-arm64.exe`;
-    names["linux-arm64"] = `RustCord-${version}-linux-aarch64.tar.gz`;
+    names["windows-arm64"] = `QucordSetup-${version}-arm64.exe`;
+    names["linux-arm64"] = `Qucord-${version}-linux-aarch64.tar.gz`;
   }
   return names;
 }
@@ -65,7 +65,7 @@ export function assetUrl(os, release) {
 export function parseFeed(xml) {
   const found = [];
   for (const entry of xml.split("<entry>").slice(1)) {
-    const link = /href="https:\/\/github\.com\/VRonGitHub\/RustCord\/releases\/tag\/([^"]+)"/.exec(entry);
+    const link = /href="https:\/\/github\.com\/remshinigami\/Qucord\/releases\/tag\/([^"]+)"/.exec(entry);
     const updated = /<updated>([^<]+)<\/updated>/.exec(entry);
     const release = link && parseTag(decodeURIComponent(link[1]));
     if (release) found.push({ ...release, published: updated ? updated[1] : null });
@@ -75,7 +75,7 @@ export function parseFeed(xml) {
 
 /**
  * The two channels: `stable` is the newest full release, `beta` the newest release of
- * any kind, the way RustCord's "Get beta updates" picks one. With no beta newer than the
+ * any kind, the way Qucord's "Get beta updates" picks one. With no beta newer than the
  * full release, both are the full release.
  */
 export function channels(found) {
@@ -144,11 +144,11 @@ function noteHighlights(html) {
   const body = html.replace(/<div class="markdown-alert[\s\S]*?<\/div>/g, "");
   const intro = /^\s*<p>([\s\S]*?)<\/p>/.exec(body.replace(/^[\s\S]*?(?=<p>|<h2>)/, ""));
   let summary = null;
-  // Only an opening paragraph about RustCord is a summary ("RustCord 0.4.52 brings …"),
+  // Only an opening paragraph about Qucord is a summary ("Qucord 0.4.52 brings …"),
   // not a thank-you line or the start of a list.
-  if (intro && /^RustCord\b/.test(text(intro[1]))) {
+  if (intro && /^Qucord\b/.test(text(intro[1]))) {
     const first = text(intro[1]).split(/(?<=[.!?])\s+(?=[A-Z])/)[0];
-    const brings = /^RustCord \d+\.\d+\.\d+(?: Beta \d+)? brings (.+)$/.exec(first);
+    const brings = /^Qucord \d+\.\d+\.\d+(?: Beta \d+)? brings (.+)$/.exec(first);
     summary = brings ? brings[1][0].toUpperCase() + brings[1].slice(1) : first;
   }
   // A section of changes has a list; the download and donation sections at the end of
@@ -169,7 +169,7 @@ function noteHighlights(html) {
 export function parseChangelog(xml, limit = 4) {
   const entries = [];
   for (const entry of xml.split("<entry>").slice(1)) {
-    const link = /href="https:\/\/github\.com\/VRonGitHub\/RustCord\/releases\/tag\/([^"]+)"/.exec(entry);
+    const link = /href="https:\/\/github\.com\/remshinigami\/Qucord\/releases\/tag\/([^"]+)"/.exec(entry);
     const release = link && parseTag(decodeURIComponent(link[1]));
     if (!release) continue;
     const updated = /<updated>([^<]+)<\/updated>/.exec(entry);
@@ -178,7 +178,7 @@ export function parseChangelog(xml, limit = 4) {
     entries.push({
       ...release,
       published: updated ? updated[1] : null,
-      title: title ? unescapeXml(title[1]).replace(/^RustCord\s+/, "") : release.version,
+      title: title ? unescapeXml(title[1]).replace(/^Qucord\s+/, "") : release.version,
       ...noteHighlights(content ? unescapeXml(content[1]) : ""),
     });
   }

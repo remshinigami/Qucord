@@ -21,26 +21,26 @@ pub use glow::Context;
 const VERT_SRC: &str = include_str!("shader/vertex.glsl");
 const FRAG_SRC: &str = include_str!("shader/fragment.glsl");
 
-/// RustCord: how glyphs are antialiased. 0: grayscale; 1: LCD subpixels with
+/// Qucord: how glyphs are antialiased. 0: grayscale; 1: LCD subpixels with
 /// red on the left (ClearType's usual order); 2: with blue on the left.
 /// LCD needs OpenGL 3.3 (dual-source blending); without it text is grayscale.
 pub static TEXT_LCD: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
-/// RustCord: while set, glyphs are drawn with grayscale antialiasing whatever
+/// Qucord: while set, glyphs are drawn with grayscale antialiasing whatever
 /// [`TEXT_LCD`] says. Paint callbacks switch it on and off around the parts of
 /// the window where Discord's own app draws text that way; every frame starts
 /// with it off.
 pub static TEXT_GRAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// RustCord: while set when the painter is made, every shape's edges are built
+/// Qucord: while set when the painter is made, every shape's edges are built
 /// on the CPU, as egui does, instead of in the fragment shader (see
 /// `epaint::GpuShape`). For comparisons.
 pub static CPU_SHAPES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// RustCord: what has been painted since start, for the perf log.
+/// Qucord: what has been painted since start, for the perf log.
 pub static PAINTED: PaintCounts = PaintCounts::new();
 
-/// RustCord: counts kept by [`Painter::paint_primitives`] (relaxed, approximate).
+/// Qucord: counts kept by [`Painter::paint_primitives`] (relaxed, approximate).
 pub struct PaintCounts {
     /// Frames painted.
     pub frames: std::sync::atomic::AtomicU64,
@@ -142,14 +142,14 @@ pub struct Painter {
     program: glow::Program,
     u_screen_size: glow::UniformLocation,
     u_sampler: glow::UniformLocation,
-    /// RustCord: see the fragment shader.
+    /// Qucord: see the fragment shader.
     u_font: Option<glow::UniformLocation>,
     u_font_texel: Option<glow::UniformLocation>,
-    /// RustCord: physical pixels per point, for [`egui::epaint::GpuShape`] edges.
+    /// Qucord: physical pixels per point, for [`egui::epaint::GpuShape`] edges.
     u_pixels_per_point: Option<glow::UniformLocation>,
-    /// RustCord: OpenGL 3.3's dual-source blending, for LCD text.
+    /// Qucord: OpenGL 3.3's dual-source blending, for LCD text.
     dual_source: bool,
-    /// RustCord: the font texture's size in texels.
+    /// Qucord: the font texture's size in texels.
     font_tex_size: [usize; 2],
     is_webgl_1: bool,
     vao: crate::vao::VertexArrayObject,
@@ -157,7 +157,7 @@ pub struct Painter {
     supports_srgb_framebuffer: bool,
     vbo: glow::Buffer,
     element_array_buffer: glow::Buffer,
-    /// RustCord: every mesh of a frame, gathered for one upload (see `upload_meshes`).
+    /// Qucord: every mesh of a frame, gathered for one upload (see `upload_meshes`).
     staged_vertices: Vec<Vertex>,
     staged_indices: Vec<u32>,
 
@@ -234,7 +234,7 @@ impl Painter {
         let max_texture_side = unsafe { gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE) } as usize;
         let shader_version = shader_version.unwrap_or_else(|| ShaderVersion::get(&gl));
         let is_webgl_1 = shader_version == ShaderVersion::Es100;
-        // RustCord: GLSL 3.30 where there is one, for `layout(index = 1)`.
+        // Qucord: GLSL 3.30 where there is one, for `layout(index = 1)`.
         let dual_source = {
             let v = gl.version();
             shader_version == ShaderVersion::Gl140
@@ -306,7 +306,7 @@ impl Painter {
             let a_pos_loc = gl.get_attrib_location(program, "a_pos").unwrap();
             let a_tc_loc = gl.get_attrib_location(program, "a_tc").unwrap();
             let a_srgba_loc = gl.get_attrib_location(program, "a_srgba").unwrap();
-            // RustCord: the GpuShape attributes.
+            // Qucord: the GpuShape attributes.
             let a_extent_loc = gl.get_attrib_location(program, "a_extent");
             let a_shape_loc = gl.get_attrib_location(program, "a_shape");
 
@@ -337,7 +337,7 @@ impl Painter {
                     offset: offset_of!(Vertex, color) as i32,
                 },
             ];
-            // RustCord: with both attributes and the uniform there, the
+            // Qucord: with both attributes and the uniform there, the
             // tessellator hands rounded rectangles and shadows to the shader.
             if let (Some(a_extent_loc), Some(a_shape_loc), Some(_)) = (a_extent_loc, a_shape_loc, &u_pixels_per_point) {
                 use egui::epaint::GpuShape;
@@ -437,7 +437,7 @@ impl Painter {
             self.gl.blend_func_separate(
                 // egui outputs colors with premultiplied alpha:
                 glow::ONE,
-                // RustCord: per colour channel where the shader has a second
+                // Qucord: per colour channel where the shader has a second
                 // output (the same as the alpha for everything but LCD text).
                 if self.dual_source {
                     glow::ONE_MINUS_SRC1_COLOR
@@ -541,7 +541,7 @@ impl Painter {
         }
 
         self.upload_meshes(clipped_primitives);
-        // RustCord: what the last draw left set, so unchanged state isn't set again.
+        // Qucord: what the last draw left set, so unchanged state isn't set again.
         let mut state = DrawState::default();
         let mut first_index = 0;
 
@@ -607,7 +607,7 @@ impl Painter {
         }
     }
 
-    /// RustCord: all the frame's vertices and indices go to the GPU in one
+    /// Qucord: all the frame's vertices and indices go to the GPU in one
     /// upload each, instead of two buffer re-allocations per mesh. Indices are
     /// moved past the meshes before them, so each mesh is drawn as a range.
     fn upload_meshes(&mut self, clipped_primitives: &[egui::ClippedPrimitive]) {
@@ -657,7 +657,7 @@ impl Painter {
                     state.texture = Some(texture);
                 }
 
-                // RustCord: glyphs are drawn from the font texture.
+                // Qucord: glyphs are drawn from the font texture.
                 let font = if mesh.texture_id == egui::TextureId::default() {
                     let lcd = TEXT_LCD.load(std::sync::atomic::Ordering::Relaxed).min(2);
                     let gray = TEXT_GRAY.load(std::sync::atomic::Ordering::Relaxed);
@@ -728,7 +728,7 @@ impl Painter {
 
                 let data: Vec<u8> = {
                     crate::profile_scope!("font -> sRGBA");
-                    // RustCord: the atlas already holds each texel's opacity
+                    // Qucord: the atlas already holds each texel's opacity
                     // (coverage gamma 0.45, see `FontImage::GAMMA`).
                     image.pixels.iter().flat_map(|&a| [a, a, a, a]).collect()
                 };
@@ -831,7 +831,7 @@ impl Painter {
             }
 
             if options.mipmap_mode.is_some() {
-                // RustCord: lean half a level towards the larger mipmap.
+                // Qucord: lean half a level towards the larger mipmap.
                 // Exactly between two levels the picture is blended from one
                 // that is too small, which looks soft next to a browser's.
                 if !self.is_webgl_1 {
@@ -975,7 +975,7 @@ impl Drop for Painter {
     }
 }
 
-/// RustCord: GL state the previous draw of a frame left set.
+/// Qucord: GL state the previous draw of a frame left set.
 #[derive(Default)]
 struct DrawState {
     clip_rect: Option<Rect>,

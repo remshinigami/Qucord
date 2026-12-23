@@ -1,10 +1,10 @@
-// The RustCord user registry: who uses RustCord, since when, and when they
+// The Qucord user registry: who uses Qucord, since when, and when they
 // were last seen. This file is the whole protocol; `worker.mjs` runs it on
 // Cloudflare (rows in a private D1 database), `dev.mjs` on your own machine.
 //
 //   POST /v1/hello   {"key": "<64 hex>", "secret": "<64 hex>"}  register (first time) + mark as seen
 //   POST /v1/bye     {"key": "<64 hex>", "secret": "<64 hex>"}  hide that row (the badge setting, off)
-//   POST /v1/lookup  {"keys": ["<64 hex>", …]}                   are these RustCord users? (50 at most)
+//   POST /v1/lookup  {"keys": ["<64 hex>", …]}                   are these Qucord users? (50 at most)
 //
 // Requests are sent with content-type: application/json (anything else gets
 // 415). Every answer is {"now": <unix s>, "every": <s>, "users": {"<key>":
@@ -12,30 +12,30 @@
 // There is no way to list the rows: you can only ask about a user whose ID you
 // already have.
 //
-// `every` is how often a RustCord should say hello, and how long it keeps a
+// `every` is how often a Qucord should say hello, and how long it keeps a
 // lookup's answer: the service's way to ask for fewer requests without a new
-// RustCord. Versions up to 0.4.51 ignore it and say hello every 5 minutes.
+// Qucord. Versions up to 0.4.51 ignore it and say hello every 5 minutes.
 //
-// A key is the SHA-256 of "rustcord-user:<Discord user ID>", made by the
+// A key is the SHA-256 of "qucord-user:<Discord user ID>", made by the
 // client: the service never sees an ID. The join date is this service's own
 // clock at the first hello, so a client can't claim an older one.
 //
-// A row belongs to the first RustCord that sends a secret with it (only a
+// A row belongs to the first Qucord that sends a secret with it (only a
 // hash of the secret is kept). After that, only that secret can say hello for
 // the row or hide it; anyone else gets 403 (see `afterHello` and `afterBye`
-// for the exceptions). The secret is RustCord's own, made on the user's PC:
+// for the exceptions). The secret is Qucord's own, made on the user's PC:
 // nothing here is a Discord login, so the service still can't tell whose ID
 // a key is, and a key nobody has claimed can still be claimed by anyone.
-// Requests without a secret come from RustCord versions older than this
+// Requests without a secret come from Qucord versions older than this
 // rule, and only reach rows that no secret has claimed yet.
 
 const KEY = /^[0-9a-f]{64}$/;
 export const MAX_LOOKUP = 50;
 /**
- * Seconds between a RustCord's hellos (`every` in each answer). Every hello
+ * Seconds between a Qucord's hellos (`every` in each answer). Every hello
  * and lookup is a Functions request, and the free plan allows 100,000 a day
  * for the whole Cloudflare account, the website's included: at 30 minutes a
- * RustCord open all day sends 48 hellos.
+ * Qucord open all day sends 48 hellos.
  */
 export const HELLO_EVERY = 1800;
 /** A row nobody has said hello for in this long may be claimed by another secret. */
@@ -45,7 +45,7 @@ export const FORBIDDEN = Symbol("forbidden");
 
 /** What the service keeps of a secret: its SHA-256, in hex. */
 export async function ownerOf(secret) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`rustcord-owner:${secret}`));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`qucord-owner:${secret}`));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -67,7 +67,7 @@ export function afterHello(row, owner, now) {
   if (!row || (row.hidden && !mine)) return { joined: now, seen: now, hidden: false, owner };
   // Yours, or nobody's yet (from before rows had owners): the first secret claims it.
   if (mine || row.owner == null) return { ...row, seen: now, hidden: false, owner: row.owner ?? owner };
-  // Someone else's, but nobody has said hello for it in 30 days (a RustCord
+  // Someone else's, but nobody has said hello for it in 30 days (a Qucord
   // reinstalled, or moved to another PC): the first secret since claims it.
   if (owner != null && now - row.seen > CLAIMABLE_AFTER) return { ...row, seen: now, owner };
   return FORBIDDEN;
@@ -85,7 +85,7 @@ export function afterBye(row, owner) {
   if (!row) return null;
   const mine = row.owner != null && row.owner === owner;
   // Yours, or nobody's yet: hidden, and the first secret claims it, so the
-  // badge comes back with its date when that RustCord turns it on again.
+  // badge comes back with its date when that Qucord turns it on again.
   if (mine || row.owner == null) return { ...row, hidden: true, owner: row.owner ?? owner };
   // Someone else's: a hidden one answers as if there were no row; a shown one
   // (anyone can look it up anyway) says no.
@@ -137,7 +137,7 @@ export async function handle(request, store, now = Math.floor(Date.now() / 1000)
   const owner = secret === undefined ? null : await ownerOf(secret);
   const row = await store.get(key);
   const next = pathname === "/v1/hello" ? afterHello(row, owner, now) : afterBye(row, owner);
-  if (next === FORBIDDEN) return json({ error: "this row belongs to another RustCord" }, 403);
+  if (next === FORBIDDEN) return json({ error: "this row belongs to another Qucord" }, 403);
   if (next) await store.put(key, next);
   // No change (a bye for a row that isn't there or is hidden) answers like a
   // lookup would: nothing.

@@ -1,6 +1,6 @@
 //! Discord REST client with 429 handling.
 //!
-//! Discord's API is reached over a connection shaped like the browser RustCord
+//! Discord's API is reached over a connection shaped like the browser Qucord
 //! names (see `fingerprint::browser_emulation`); everything else goes through
 //! an ordinary client.
 
@@ -687,7 +687,7 @@ pub(crate) fn discord_client() -> wreq::Client {
         .clone()
 }
 
-/// A request Discord's login page makes to Discord's API (RustCord's login
+/// A request Discord's login page makes to Discord's API (Qucord's login
 /// page passes them on: see `login-handoff.js` in the app).
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct PageRequest {
@@ -745,9 +745,9 @@ impl PageAnswer {
     }
 
     /// The answer as the page may have it, when [`PageAnswer::login`] found
-    /// no login in it: a login one carries anyway (a refusal, or one RustCord
+    /// no login in it: a login one carries anyway (a refusal, or one Qucord
     /// wouldn't take) is taken out, so the page never holds one. A body on a
-    /// sign-in route that RustCord can't read reaches the page empty (its
+    /// sign-in route that Qucord can't read reaches the page empty (its
     /// status stays): what it can't read, it can't check.
     pub fn for_page(mut self, url: &str) -> Self {
         if !sign_in_route(url) || self.body.trim().is_empty() {
@@ -799,7 +799,7 @@ fn api_url(url: &str) -> Option<reqwest::Url> {
 
 /// Whether a page's header goes along: not those a browser sets itself (the
 /// forbidden header names: the user agent, cookies, the connection's own,
-/// `Sec-*`), nor the client's identity, which is RustCord's own here as on
+/// `Sec-*`), nor the client's identity, which is Qucord's own here as on
 /// every other request.
 fn page_may_set(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
@@ -813,7 +813,7 @@ fn page_may_set(name: &str) -> bool {
 }
 
 /// The headers a page's request goes out with: the identity's, the page's
-/// own on top (its language and time zone are the ones RustCord reports
+/// own on top (its language and time zone are the ones Qucord reports
 /// anyway; the rest is what the request is about: the login form's
 /// fingerprint, a captcha's answer, the content type), the page as referer,
 /// and the content type a browser gives a text body.
@@ -842,21 +842,21 @@ fn page_headers(req: &PageRequest, mut headers: reqwest::header::HeaderMap) -> r
     headers
 }
 
-/// Make a request of RustCord's login page (Discord's own page) from
-/// RustCord's own connection, as RustCord, and give the page Discord's
+/// Make a request of Qucord's login page (Discord's own page) from
+/// Qucord's own connection, as Qucord, and give the page Discord's
 /// answer as it came.
 ///
 /// Discord watches which client uses a login once it exists. A login the
-/// page's browser engine made and RustCord's client used a second later is
+/// page's browser engine made and Qucord's client used a second later is
 /// a login changing hands: another TLS handshake, other cookies, and another
 /// browser in its properties (the page's code names its engine by its client
-/// hints and vendor: "Edge" in WebView2, "Safari" in WebKitGTK, where RustCord
+/// hints and vendor: "Edge" in WebView2, "Safari" in WebKitGTK, where Qucord
 /// says Chrome). Discord ended such logins moments after they started
-/// (#153). Made here, a login is RustCord's from its first request: one
+/// (#153). Made here, a login is Qucord's from its first request: one
 /// connection, one set of cookies and one identity sign in and then use it,
 /// as in a browser tab. Nothing is retried or paced: the page does that, as
 /// it would in a browser. The page never has a login to send (the one it
-/// signs in with goes to RustCord), so a request carrying one is refused.
+/// signs in with goes to Qucord), so a request carrying one is refused.
 pub async fn page_request(req: &PageRequest) -> Result<PageAnswer> {
     let url = api_url(&req.url).ok_or_else(|| anyhow!("not an address of Discord's API"))?;
     let method = Method::from_bytes(req.method.to_ascii_uppercase().as_bytes())?;
@@ -924,7 +924,7 @@ impl Http {
     pub fn new(token: Option<String>) -> Self {
         let client = discord_client();
         let plain = reqwest::Client::builder()
-            .user_agent(concat!("RustCord/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("Qucord/", env!("CARGO_PKG_VERSION")))
             .timeout(Duration::from_secs(60))
             .redirect(https_only_redirects())
             .build()
@@ -1999,7 +1999,7 @@ mod tests {
     }
 
     /// The page says what its request is about; who sends it, from where and
-    /// over what is RustCord's to say, as a browser's is the browser's.
+    /// over what is Qucord's to say, as a browser's is the browser's.
     #[test]
     fn the_login_pages_headers_are_its_own_but_not_the_identity() {
         let _turn = crate::fingerprint::identity_turn();
@@ -2027,7 +2027,7 @@ mod tests {
         assert_eq!(all("content-type"), ["application/json"]);
         assert_eq!(all("x-fingerprint"), ["123.abc"]);
         assert_eq!(all("x-captcha-key"), ["answer"]);
-        // The page's language is the one RustCord reports from then on anyway,
+        // The page's language is the one Qucord reports from then on anyway,
         // and it is sent once.
         assert_eq!(all("x-discord-locale"), ["de"]);
         assert_eq!(all("x-super-properties"), [crate::fingerprint::super_properties()]);
@@ -2109,7 +2109,7 @@ mod tests {
         assert_eq!(answer(204, "").for_page(login).body, "");
     }
 
-    /// The page has no login of its own to send, and RustCord's is never added.
+    /// The page has no login of its own to send, and Qucord's is never added.
     #[tokio::test]
     async fn a_page_request_with_a_login_is_refused() {
         let req = PageRequest {
@@ -2211,7 +2211,7 @@ mod tests {
     fn a_file_on_disk_is_sent_whole_with_its_length() {
         use std::io::{Read, Write};
         let data: Vec<u8> = (0..700_000u32).map(|i| (i * 31 % 251) as u8).collect();
-        let path = std::env::temp_dir().join(format!("rustcord-upload-test-{}.bin", std::process::id()));
+        let path = std::env::temp_dir().join(format!("qucord-upload-test-{}.bin", std::process::id()));
         std::fs::write(&path, &data).unwrap();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();

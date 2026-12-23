@@ -1,4 +1,4 @@
-// RustCord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
+// Qucord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
 //! Audio preferences shared by every call (Settings → Voice & Video): which microphone and
 //! speakers, their volumes, echo cancellation and "Voice Isolation" noise suppression, plus
 //! the device list and the settings page's mic test.
@@ -708,7 +708,7 @@ mod tests {
         assert_eq!(mic, frame(&echo, 0), "off leaves the microphone as it is");
     }
 
-    /// This machine's device list as RustCord sees it:
+    /// This machine's device list as Qucord sees it:
     /// `cargo test -p voice --lib -- --ignored --nocapture list_devices`.
     #[test]
     #[ignore]

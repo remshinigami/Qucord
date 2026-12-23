@@ -1,18 +1,18 @@
 name: Bug report
-description: Something in RustCord is broken or behaves differently from Discord.
+description: Something in Qucord is broken or behaves differently from Discord.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! Please [search the open issues](https://github.com/VRonGitHub/RustCord/issues) first, in case it's already known.
+        Thanks for reporting! Please [search the open issues](https://github.com/remshinigami/Qucord/issues) first, in case it's already known.
 
-        **Never post your Discord token**, and don't report RustCord problems to Discord: RustCord is unofficial.
+        **Never post your Discord token**, and don't report Qucord problems to Discord: Qucord is unofficial.
 
   - type: input
     id: version
     attributes:
-      label: RustCord version
+      label: Qucord version
       description: Shown in Settings → About.
       placeholder: "0.4.37"
     validations:
@@ -49,7 +49,7 @@ body:
         - Login and accounts
         - Themes and appearance
         - Accessibility
-        - Rencord plugins
+        - Qucord plugins
         - Notifications
         - Performance (RAM, CPU)
         - Installer and updates
@@ -78,7 +78,7 @@ body:
     attributes:
       label: Log file
       description: |
-        Settings → Voice & Video → **Log files → Open Folder**, then drag `rustcord.log` in here (`rustcord-previous.log` if RustCord crashed and you've restarted it since).
+        Settings → Voice & Video → **Log files → Open Folder**, then drag `qucord.log` in here (`qucord-previous.log` if Qucord crashed and you've restarted it since).
         Logs never contain your token, but they can name servers, channels and users, so skim the file before attaching it.
 
   - type: textarea

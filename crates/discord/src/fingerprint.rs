@@ -5,7 +5,7 @@
 //!
 //! Discord's anti-spam classifies user sessions by their client fingerprint. A
 //! custom user agent with no super-properties reads as an automated tool and can
-//! get the account restricted, so RustCord presents the same browser-shaped
+//! get the account restricted, so Qucord presents the same browser-shaped
 //! identity as Discord's web client, consistently on every transport. Nothing
 //! here carries account data, and of the PC only what a browser tells every
 //! site: its language and time zone (see below).
@@ -25,7 +25,7 @@
 //!
 //! So is the connection itself, for Discord's API: the TLS handshake and
 //! HTTP/2 settings of the browser named ([`browser_emulation`]). Fresh logins
-//! were ended about half a second after RustCord's first API request, even
+//! were ended about half a second after Qucord's first API request, even
 //! with all of the above (#153, #301), while the connection was still the
 //! system's (SChannel on Windows, OpenSSL on Linux) under a Chrome user agent:
 //! the one thing left that a browser's requests never look like. (The
@@ -46,10 +46,10 @@
 //! hands, and Discord ended such logins at once on every non-English PC that
 //! reported it (#153). Until the app sets them: en-US, no zone.
 //!
-//! The login itself comes from RustCord's own connection: what Discord's
-//! login page asks of the API, RustCord asks for it, with this identity
+//! The login itself comes from Qucord's own connection: what Discord's
+//! login page asks of the API, Qucord asks for it, with this identity
 //! ([`crate::http::page_request`]). Before that, the page's browser engine
-//! signed in and RustCord used the login a second later: another connection,
+//! signed in and Qucord used the login a second later: another connection,
 //! other cookies, and in the properties another browser (the page's code
 //! names its engine: "Edge" in WebView2, "Safari" in WebKitGTK). Fresh
 //! logins kept being ended right after the hand-over (#153), while saved
@@ -72,7 +72,7 @@ const SAFARI_VERSION: &str = "18.5";
 /// looked up (the stable web client's on 2026-12-20).
 pub const CLIENT_BUILD_NUMBER: u64 = 698_700;
 /// What IDENTIFY says this client can read (`capabilities`), as the web
-/// client sends it (2026-11-27). What each bit asks for, and what RustCord
+/// client sends it (2026-11-27). What each bit asks for, and what Qucord
 /// does with it, is listed in [`crate::gateway`].
 pub const CAPABILITIES: u64 = 1_767_421;
 /// `X-Debug-Options`: the web client's developer options that are on, and
@@ -266,7 +266,7 @@ pub fn user_agent() -> String {
 
 /// The client hints Chrome attaches to every request (`Sec-CH-UA`,
 /// `-Mobile`, `-Platform`), for the version [`user_agent`] names. None on
-/// macOS, where RustCord says it is Safari, which sends none.
+/// macOS, where Qucord says it is Safari, which sends none.
 pub fn client_hints() -> Option<[(&'static str, String); 3]> {
     if cfg!(target_os = "macos") {
         return None;
@@ -391,7 +391,7 @@ pub const WEBSOCKET_HEADER_ORDER: [&str; 11] = [
 
 /// The TLS handshake and HTTP/2 settings of the browser [`user_agent`]
 /// names, for connections to discord.com: Chrome's on Windows and Linux,
-/// Safari's on macOS. The profile's own headers are left out: RustCord sends
+/// Safari's on macOS. The profile's own headers are left out: Qucord sends
 /// the web client's, with the version it names.
 ///
 /// Chrome 149 is wreq-util's newest profile; every one of its Chrome profiles
@@ -487,7 +487,7 @@ mod tests {
         // The header is the same object, base64.
         let decoded: serde_json::Value = serde_json::from_slice(&STANDARD.decode(super_properties()).unwrap()).unwrap();
         assert_eq!(decoded, p);
-        // Integrity fields are the web client's to send, not RustCord's to make up.
+        // Integrity fields are the web client's to send, not Qucord's to make up.
         for forged in ["has_client_mods", "launch_signature", "client_launch_id"] {
             assert!(p.get(forged).is_none(), "{forged}");
         }

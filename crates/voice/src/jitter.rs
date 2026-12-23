@@ -1,17 +1,17 @@
 // Adapted from Serein (https://github.com/ViceVerse-cz/Serein) at commit a0e72cc,
 // file `crates/discord-voice/src/jitter.rs`.
-// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; RustCord's
+// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; Qucord's
 // modifications are under the same terms. See crates/voice/NOTICE.md.
 //! A bounded reorder window for 2.5-120 ms Opus packets, with a playout delay that adapts
 //! to the network.
 //!
-//! RustCord: the window holds 32 packets (640 ms of 20 ms speech) instead of eight. When
+//! Qucord: the window holds 32 packets (640 ms of 20 ms speech) instead of eight. When
 //! the media thread wakes late, everything that arrived meanwhile is pushed at once; an
 //! eight-packet window treated the ninth as a jump and threw the speech before it away.
 //! A window that stays deeper than `DEEP` of audio is shortened by one packet every half
 //! second, so that delay does not stay.
 //!
-//! RustCord: the delay adapts, as WebRTC's NetEq (Discord's) does. Serein's was a fixed
+//! Qucord: the delay adapts, as WebRTC's NetEq (Discord's) does. Serein's was a fixed
 //! 40 ms, so on a path whose packets vary by more than that every late packet was
 //! concealed and then thrown away when it came, and the voice crackled for the whole call.
 //! Now a packet that arrives just after its turn was concealed is still played (everything

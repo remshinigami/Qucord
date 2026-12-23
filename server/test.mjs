@@ -7,7 +7,7 @@ import { CLAIMABLE_AFTER, handle, HELLO_EVERY, memoryStore, MAX_LOOKUP } from ".
 const A = "a".repeat(64);
 const B = "b".repeat(64);
 const C = "c".repeat(64);
-// Two RustCords' secrets.
+// Two Qucords' secrets.
 const MINE = "1".repeat(64);
 const THEIRS = "2".repeat(64);
 const post = (path, body, type = "application/json") =>
@@ -72,7 +72,7 @@ test("a hidden row can't be found out or brought back by anyone else", async () 
 
 test("rows from before owners existed are claimed by the first secret", async () => {
   const store = memoryStore(new Map([[A, { joined: 500, seen: 600, hidden: false, owner: null }]]));
-  // RustCords without a secret still reach a row nobody has claimed.
+  // Qucords without a secret still reach a row nobody has claimed.
   assert.deepEqual((await call(store, 700, "/v1/hello", { key: A })).users[A], [500, 700]);
   assert.deepEqual((await call(store, 800, "/v1/hello", { key: A, secret: MINE })).users[A], [500, 800]);
   assert.equal((await handle(post("/v1/hello", { key: A }), store, 900)).status, 403);

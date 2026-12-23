@@ -1,4 +1,4 @@
-// rustcord.app: picks the visitor's download, keeps the star count and release numbers
+// github.com/remshinigami/Qucord: picks the visitor's download, keeps the star count and release numbers
 // live, and runs the hero motion and the download page's Stable/Beta switch. Everything
 // works without it.
 (() => {
@@ -217,7 +217,7 @@
       time.textContent = dates.format(new Date(release.published));
       item.querySelector("code").textContent = release.tag;
       item.querySelector(".release-title").textContent = release.version.replace(/-beta\.(\d+)$/, " Beta $1");
-      item.querySelector(".release-notes").href = `https://github.com/VRonGitHub/RustCord/releases/tag/${release.tag}`;
+      item.querySelector(".release-notes").href = `https://github.com/remshinigami/Qucord/releases/tag/${release.tag}`;
       item.querySelector(release.prerelease ? ".tag-latest" : ".tag-beta").remove();
       item.classList.add(release.prerelease ? "is-beta" : "is-latest");
       if (!release.prerelease) {
@@ -279,7 +279,7 @@
     for (const card of page.querySelectorAll("[data-asset]")) {
       const name = known && known.files && known.files[card.dataset.asset];
       card.href = typeof name === "string" && /^v[\d.]+(-beta\.\d+)?$/.test(known.tag)
-        ? `https://github.com/VRonGitHub/RustCord/releases/download/${known.tag}/${name}`
+        ? `https://github.com/remshinigami/Qucord/releases/download/${known.tag}/${name}`
         : `/download/${card.dataset.asset}${query}`;
       // No card for a file the release doesn't have (ARM64 before 0.4.53 Beta 1).
       if (known && known.files) card.hidden = typeof name !== "string";
@@ -303,7 +303,7 @@
     }
     if (!data || !data.stable) {
       label.textContent = page.dataset.textUnavailable;
-      link.href = "https://github.com/VRonGitHub/RustCord/releases";
+      link.href = "https://github.com/remshinigami/Qucord/releases";
       return;
     }
     const release = data[channel] || data.stable;
@@ -313,7 +313,7 @@
       const name = release.files && release.files[element.dataset.file];
       if (typeof name === "string") element.textContent = name;
     }
-    link.href = `https://github.com/VRonGitHub/RustCord/releases/tag/${release.tag}`;
+    link.href = `https://github.com/remshinigami/Qucord/releases/tag/${release.tag}`;
     if (channel === "stable") label.textContent = release.tag;
     else if (!release.prerelease) label.textContent = page.dataset.textNoBeta.replace("{tag}", release.tag);
     else label.textContent = page.dataset.textBetaAge.replace("{tag}", release.tag).replace("{age}", release.published ? age(release.published) : "");

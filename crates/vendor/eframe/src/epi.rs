@@ -800,7 +800,7 @@ pub trait Storage {
 
 /// Stores nothing.
 #[derive(Clone, Default)]
-#[allow(dead_code)] // RustCord: unused upstream too; as a path dependency its warning showed in every build.
+#[allow(dead_code)] // Qucord: unused upstream too; as a path dependency its warning showed in every build.
 pub(crate) struct DummyStorage {}
 
 impl Storage for DummyStorage {

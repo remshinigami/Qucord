@@ -1,6 +1,6 @@
-# RustCord's website
+# Qucord's website
 
-The site at [rustcord.app](https://rustcord.app): static pages on Cloudflare Pages, built by
+The site at [github.com/remshinigami/Qucord](https://github.com/remshinigami/Qucord): static pages on Cloudflare Pages, built by
 `build.mjs` (Node 18 or newer, no packages), plus three small Pages Functions.
 
 ```
@@ -39,7 +39,7 @@ A release published after the build goes on top with a link to its notes, from
 `/api/releases`, until the next build adds the rest.
 
 The pages load nothing from other sites: the font (Inter, SIL Open Font License, see
-`static/fonts/OFL.txt`) and the screenshots (RustCord's demo mode) are served from here, and
+`static/fonts/OFL.txt`) and the screenshots (Qucord's demo mode) are served from here, and
 there are no analytics or cookies.
 
 ## Run it locally

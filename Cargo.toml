@@ -1,16 +1,16 @@
 [workspace]
 resolver = "2"
-members = ["crates/discord", "crates/nowplaying", "crates/nowplaying-mac-helper", "crates/rencord", "crates/voice", "apps/rustcord", "apps/setup"]
-# Everything but the Windows installer: `cargo run` at the root starts RustCord,
-# and `cargo build` builds only RustCord. build-installer.cmd builds the
-# installer by name (-p rustcord-setup), and --workspace still takes it in.
-default-members = ["crates/discord", "crates/nowplaying", "crates/rencord", "crates/voice", "apps/rustcord"]
+members = ["crates/discord", "crates/nowplaying", "crates/nowplaying-mac-helper", "crates/qucord", "crates/voice", "apps/qucord", "apps/setup"]
+# Everything but the Windows installer: `cargo run` at the root starts Qucord,
+# and `cargo build` builds only Qucord. build-installer.cmd builds the
+# installer by name (-p qucord-setup), and --workspace still takes it in.
+default-members = ["crates/discord", "crates/nowplaying", "crates/qucord", "crates/voice", "apps/qucord"]
 
 [workspace.package]
 version = "0.4.53"
 edition = "2021"
 license = "PolyForm-Noncommercial-1.0.0"
-# The oldest Rust that builds RustCord (wreq, the API connection in crates/discord).
+# The oldest Rust that builds Qucord (wreq, the API connection in crates/discord).
 rust-version = "1.98"
 
 # Dependencies (egui, image and audio decoding, crypto) are optimised even in

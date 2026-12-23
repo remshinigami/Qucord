@@ -1,4 +1,4 @@
-// RustCord's GitHub star count, for the counter in the navigation bar.
+// Qucord's GitHub star count, for the counter in the navigation bar.
 import { stars } from "../../lib/github.js";
 import { json } from "../../lib/respond.js";
 

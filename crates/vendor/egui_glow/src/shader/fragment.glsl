@@ -4,13 +4,13 @@
 
 uniform sampler2D u_sampler;
 
-// RustCord: how to draw glyphs. 0: this isn't the font texture; 1: grayscale
+// Qucord: how to draw glyphs. 0: this isn't the font texture; 1: grayscale
 // antialiasing; 2: LCD subpixel antialiasing, red on the left; 3: blue on the left.
 uniform float u_font;
-// RustCord: (the width of a font texel, the v where the glyph rows start).
+// Qucord: (the width of a font texel, the v where the glyph rows start).
 uniform vec2 u_font_texel;
 
-// RustCord: physical pixels per point, for GpuShape edges.
+// Qucord: physical pixels per point, for GpuShape edges.
 uniform float u_pixels_per_point;
 
 #if NEW_SHADER_INTERFACE
@@ -39,7 +39,7 @@ uniform float u_pixels_per_point;
 #endif
 
 // -----------------------------------------------
-// RustCord: GpuShapes (rounded rectangles, their outlines and shadows; see
+// Qucord: GpuShapes (rounded rectangles, their outlines and shadows; see
 // epaint's mesh.rs), drawn per pixel instead of tessellated.
 
 // Signed distance (points) from a rounded rectangle's edge, negative inside.
@@ -137,12 +137,12 @@ vec4 srgba_gamma_from_linear(vec4 rgba) {
     return vec4(srgb_gamma_from_linear(rgba.rgb), rgba.a);
 }
 
-// RustCord: the coverage gamma of mask glyphs (see main). Chrome fills a
+// Qucord: the coverage gamma of mask glyphs (see main). Chrome fills a
 // background-clip: text mask with its plain coverage: a gradient name had
 // the same ink per row as Discord's (2026-12-01) at 1.0, 15 % more at 0.40.
 #define MASK_GAMMA 1.0
 
-// RustCord: the font texture holds coverage ^ 0.45 (the weight Chrome gives
+// Qucord: the font texture holds coverage ^ 0.45 (the weight Chrome gives
 // Discord's text); this is the coverage itself.
 float glyph_coverage(vec2 tc) {
     return pow(texture2D(u_sampler, tc).a, 1.0 / 0.45);
@@ -150,7 +150,7 @@ float glyph_coverage(vec2 tc) {
 
 void main() {
     // A negative v marks a glyph that is never drawn with LCD antialiasing.
-    // RustCord: a u moved up by 2 marks a glyph that is a mask for a fill
+    // Qucord: a u moved up by 2 marks a glyph that is a mask for a fill
     // (Discord's gradient names, CSS background-clip: text), which Chrome
     // draws without the extra weight it gives ordinary text.
     bool mask = v_tc.x >= 2.0;
@@ -169,7 +169,7 @@ void main() {
     }
     vec3 blend = vec3(frag_color_gamma.a);
 
-    // RustCord: glyph images have three texels per pixel, one per LCD
+    // Qucord: glyph images have three texels per pixel, one per LCD
     // subpixel. `d` is one subpixel to the right on screen.
 #if DUAL_SOURCE
     vec2 d = dFdx(tc) / 3.0;
@@ -194,7 +194,7 @@ void main() {
         } else {
             coverage = vec3((s2 + s3 + s4) / 3.0);
         }
-        // RustCord: the weight Chrome gives Discord's text. 0.40 since glyphs
+        // Qucord: the weight Chrome gives Discord's text. 0.40 since glyphs
         // are hinted like Chrome's (measured 2026-11-17 against the web
         // client: same ink per row of a line); 0.45 fitted the unhinted ones.
         coverage = pow(coverage, vec3(mask ? MASK_GAMMA : 0.40));

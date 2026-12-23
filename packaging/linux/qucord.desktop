@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Qucord
+GenericName=Discord Client
+Comment=A lightweight, native Discord client
+Exec=qucord
+Icon=qucord
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+StartupWMClass=qucord

@@ -1,4 +1,4 @@
-# On Windows, the C runtime is built into RustCord's programs (RustCord, the
+# On Windows, the C runtime is built into Qucord's programs (Qucord, the
 # installer and the uninstaller) instead of being loaded from Microsoft's
 # Visual C++ Redistributable. A fresh Windows doesn't have the Redistributable,
 # and there the programs stopped at "VCRUNTIME140.dll was not found". The C and

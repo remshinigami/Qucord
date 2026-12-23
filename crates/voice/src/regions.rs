@@ -1,4 +1,4 @@
-// RustCord's own (MIT OR Apache-2.0). See crates/voice/NOTICE.md.
+// Qucord's own (MIT OR Apache-2.0). See crates/voice/NOTICE.md.
 //! Which voice regions are closest, measured as Discord's desktop app measures them.
 //!
 //! Discord lists a few candidate regions (`https://latency.discord.media/rtc?v=2`, nearest
@@ -160,7 +160,7 @@ async fn receive(socket: Option<&UdpSocket>) -> Option<([u8; 74], SocketAddr)> {
     Some((answer, from))
 }
 
-/// The probe an IP discovery answer belongs to: right size and type, an SSRC RustCord sent,
+/// The probe an IP discovery answer belongs to: right size and type, an SSRC Qucord sent,
 /// from the server that request went to, and not answered already (a duplicate isn't a
 /// second measurement).
 fn answered<'a>(packet: &[u8], from: SocketAddr, probes: &'a mut [Probe]) -> Option<&'a Probe> {

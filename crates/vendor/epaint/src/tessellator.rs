@@ -16,7 +16,7 @@ use emath::{pos2, remap, vec2, NumExt, Pos2, Rect, Rot2, Vec2};
 use self::color::ColorMode;
 use self::stroke::PathStroke;
 
-/// RustCord: set by the painter once its shader draws [`GpuShape`]s. Until
+/// Qucord: set by the painter once its shader draws [`GpuShape`]s. Until
 /// then (and in tests, or with another painter) everything is tessellated.
 pub static GPU_SHAPES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -534,12 +534,12 @@ impl Path {
     }
 }
 
-/// RustCord: a soft outline round every glyph, dark round light text and
+/// Qucord: a soft outline round every glyph, dark round light text and
 /// light round dark text, at this strength (0: none). For text over a
 /// see-through window, where anything can be behind it.
 pub static TEXT_OUTLINE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
-/// RustCord: text at least this bright (in percent) gets the dark outline,
+/// Qucord: text at least this bright (in percent) gets the dark outline,
 /// dimmer text the light one.
 pub static TEXT_OUTLINE_LIGHT_FROM: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(50);
 
@@ -772,7 +772,7 @@ fn fill_closed_path(
         return;
     }
 
-    // RustCord: the bounds only matter to a UV-coloured stroke, and are
+    // Qucord: the bounds only matter to a UV-coloured stroke, and are
     // worked out without collecting the points into a new Vec.
     let bbox = match &stroke.color {
         ColorMode::UV(_) => path_bounds(path).expand((stroke.width / 2.0) + feathering),
@@ -937,7 +937,7 @@ fn stroke_path(
     }
 
     // expand the bounding box to include the thickness of the path
-    // (RustCord: only a UV-coloured stroke needs it; no Vec collected)
+    // (Qucord: only a UV-coloured stroke needs it; no Vec collected)
     let bbox = match &stroke.color {
         ColorMode::UV(_) => path_bounds(path).expand((stroke.width / 2.0) + feathering),
         ColorMode::Solid(_) => Rect::NOTHING,
@@ -1235,7 +1235,7 @@ pub struct Tessellator {
     /// Only used for culling
     clip_rect: Rect,
 
-    /// RustCord: rounded rectangles, outlines and shadows are drawn as
+    /// Qucord: rounded rectangles, outlines and shadows are drawn as
     /// [`GpuShape`] quads (see [`GPU_SHAPES`]).
     gpu_shapes: bool,
 
@@ -1330,7 +1330,7 @@ impl Tessellator {
             return;
         }
 
-        // RustCord: the pictures of the emoji in a text (see `crate::emoji`),
+        // Qucord: the pictures of the emoji in a text (see `crate::emoji`),
         // drawn after it as meshes of their own (each has its own texture).
         let emoji = match &shape {
             Shape::Text(text) if crate::emoji::enabled() => self.emoji_quads(text, clip_rect),
@@ -1385,7 +1385,7 @@ impl Tessellator {
         }
     }
 
-    /// RustCord: where the emoji pictures of a text go: (texture, rectangle,
+    /// Qucord: where the emoji pictures of a text go: (texture, rectangle,
     /// tint). Layout left a gap on the first character of each sequence.
     fn emoji_quads(&self, text_shape: &TextShape, clip_rect: Rect) -> Vec<(TextureId, Rect, Color32)> {
         let mut out = Vec::new();
@@ -1560,7 +1560,7 @@ impl Tessellator {
             }
         }
 
-        // RustCord: the outline (and a fill no prerasterized disc took) as GPU shapes.
+        // Qucord: the outline (and a fill no prerasterized disc took) as GPU shapes.
         if self.gpu_shapes && radius <= GpuShape::MAX_RADIUS && radius * self.pixels_per_point >= 1.0 {
             let half = Vec2::splat(radius);
             let radius = GpuShape::quantize(radius);
@@ -1766,7 +1766,7 @@ impl Tessellator {
         if rect.is_negative() {
             return;
         }
-        // RustCord: rounded rectangles and shadows the shader draws itself
+        // Qucord: rounded rectangles and shadows the shader draws itself
         // (culled there, with their whole blur).
         if self.gpu_shapes && self.gpu_rect(rect, rounding, fill, stroke, blur_width, fill_texture_id, uv, out) {
             return;
@@ -1850,7 +1850,7 @@ impl Tessellator {
         self.feathering = old_feathering; // restore
     }
 
-    /// RustCord: draws a rounded rectangle or a shadow as [`GpuShape`] quads
+    /// Qucord: draws a rounded rectangle or a shadow as [`GpuShape`] quads
     /// (the fill, then the outline over it) when the shader can: all corners
     /// alike, no blurred outline or picture, not thinner than a pixel.
     /// False leaves it to the tessellation.
@@ -1906,7 +1906,7 @@ impl Tessellator {
         true
     }
 
-    /// RustCord: one [`GpuShape`] quad: the shape of half size `half`
+    /// Qucord: one [`GpuShape`] quad: the shape of half size `half`
     /// around `center` with corner `radius`, grown by its margin. `texture`
     /// maps the rectangle to the part of the mesh's texture it shows.
     #[allow(clippy::too_many_arguments)]

@@ -6,7 +6,7 @@
 //! than half the size, but antivirus programs that guess from what a file
 //! looks like (machine learning) called it malware: tens of megabytes of
 //! compressed data, inside the program or appended to it, is what packed
-//! malware looks like. Stored, they see RustCord's own programs and pass it.
+//! malware looks like. Stored, they see Qucord's own programs and pass it.
 //!
 //! Only what the installer needs: stored entries, no ZIP64 (every
 //! size and offset below 4 GiB), no encryption. Offsets are counted from the
@@ -200,7 +200,7 @@ mod tests {
     use super::*;
 
     fn temp_file(name: &str, bytes: &[u8]) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("rustcord-archive-test-{}-{name}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("qucord-archive-test-{}-{name}", std::process::id()));
         std::fs::write(&path, bytes).unwrap();
         path
     }
@@ -216,10 +216,10 @@ mod tests {
         let program: Vec<u8> = (0..300_000u32).map(|i| (i * 7 % 251) as u8).collect();
         let small = b"uninstaller".to_vec();
         let mut setup = b"MZ the installer program itself".to_vec();
-        append(&mut setup, &[("rustcord.exe", &program), ("rustcord-uninstall.exe", &small)]).unwrap();
+        append(&mut setup, &[("qucord.exe", &program), ("qucord-uninstall.exe", &small)]).unwrap();
         let path = temp_file("ok.exe", &setup);
         let list = entries(&path).unwrap();
-        assert_eq!(list.iter().map(|e| (e.name.as_str(), e.size)).collect::<Vec<_>>(), [("rustcord.exe", 300_000), ("rustcord-uninstall.exe", 11)]);
+        assert_eq!(list.iter().map(|e| (e.name.as_str(), e.size)).collect::<Vec<_>>(), [("qucord.exe", 300_000), ("qucord-uninstall.exe", 11)]);
         assert_eq!(read_all(&path, &list[0]).unwrap(), program);
         assert_eq!(read_all(&path, &list[1]).unwrap(), small);
         // Something added after the archive (a code signature) doesn't hide it.
@@ -232,7 +232,7 @@ mod tests {
         // A changed byte in the stored data is caught by the checksum, and so
         // is a cut-off file.
         let mut broken = setup.clone();
-        let at = list[0].header_at as usize + 30 + "rustcord.exe".len() + 100;
+        let at = list[0].header_at as usize + 30 + "qucord.exe".len() + 100;
         broken[at] ^= 0x40;
         let broken_path = temp_file("broken.exe", &broken);
         assert!(read_all(&broken_path, &list[0]).is_err());

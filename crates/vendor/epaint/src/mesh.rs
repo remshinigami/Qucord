@@ -22,7 +22,7 @@ pub struct Vertex {
     /// sRGBA with premultiplied alpha
     pub color: Color32, // 32 bit
 
-    /// RustCord: the rounded rectangle this vertex is a corner of, when the
+    /// Qucord: the rounded rectangle this vertex is a corner of, when the
     /// GPU works out its edge per pixel ([`GpuShape::NONE`] otherwise).
     pub shape: GpuShape, // 96 bit
 }
@@ -45,19 +45,19 @@ pub struct Vertex {
     /// (1, 1) is the bottom right corner of the texture.
     pub uv: Pos2, // 64 bit
 
-    /// RustCord: see the other definition of `Vertex`.
+    /// Qucord: see the other definition of `Vertex`.
     pub shape: GpuShape, // 96 bit
 }
 
 impl Vertex {
-    /// RustCord: an ordinary vertex (not part of a [`GpuShape`]).
+    /// Qucord: an ordinary vertex (not part of a [`GpuShape`]).
     #[inline(always)]
     pub const fn new(pos: Pos2, uv: Pos2, color: Color32) -> Self {
         Self { pos, uv, color, shape: GpuShape::NONE }
     }
 }
 
-/// RustCord: a rounded rectangle (or circle) that the fragment shader fills,
+/// Qucord: a rounded rectangle (or circle) that the fragment shader fills,
 /// outlines or blurs into a shadow itself, from one quad of four vertices,
 /// instead of the CPU tessellating its outline into a feathered polygon.
 ///

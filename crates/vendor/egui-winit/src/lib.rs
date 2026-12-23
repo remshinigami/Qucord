@@ -525,7 +525,7 @@ impl State {
             x: delta.0 as f32,
             y: delta.1 as f32,
         };
-        // RustCord: raw motion wakes no frame (see eframe's `device_event`), so
+        // Qucord: raw motion wakes no frame (see eframe's `device_event`), so
         // between frames it is added up rather than queued move by move (egui
         // adds the deltas up within a frame anyway).
         if let Some(egui::Event::MouseMoved(last)) = self.egui_input.events.last_mut() {
@@ -773,7 +773,7 @@ impl State {
                     return;
                 } else if is_paste_command(self.egui_input.modifiers, active_key) {
                     let contents = self.clipboard.get().map(|c| c.replace("\r\n", "\n")).unwrap_or_default();
-                    // RustCord: off Windows, a paste with no text on the clipboard
+                    // Qucord: off Windows, a paste with no text on the clipboard
                     // (a picture, files) is still reported, as an empty paste, so
                     // the app can read the clipboard itself; text boxes ignore an
                     // empty paste. Windows watches the keys instead.
@@ -802,7 +802,7 @@ impl State {
                 // Also make sure the key is pressed (not released). On Linux, text might
                 // contain some data even when the key is released.
                 //
-                // RustCord: except on Windows with Ctrl and Alt both held. Windows
+                // Qucord: except on Windows with Ctrl and Alt both held. Windows
                 // reports AltGr as Ctrl + Alt, and keyboards without an AltGr key
                 // type its characters with Ctrl + Alt (Ctrl + Alt + Q is @ on the
                 // Spanish layouts). Shortcuts never produce a printable character

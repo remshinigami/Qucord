@@ -1,10 +1,10 @@
-// RustCord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
+// Qucord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
 //! Voice messages: the microphone recorded while a button is held, encoded as it comes in,
 //! so only the finished Ogg Opus file is ever kept (never minutes of samples), with the
 //! loudness preview Discord shows on the message.
 //!
 //! Discord documents what its apps upload: one channel at 48 kHz, Opus at 32 kbps, in an
-//! Ogg file. RustCord encodes 20 ms packets with libopus in its voice mode. The microphone
+//! Ogg file. Qucord encodes 20 ms packets with libopus in its voice mode. The microphone
 //! gets a stream of its own, opened when the recording starts and closed the moment it
 //! stops; a call on the same microphone carries on untouched, and nothing recorded goes
 //! into it. The recording thread exists only while a recording does.
@@ -114,7 +114,7 @@ impl Recorder {
         let started = Instant::now();
         let worker = shared.clone();
         let thread = std::thread::Builder::new()
-            .name("rustcord-voice-message".into())
+            .name("qucord-voice-message".into())
             .spawn(move || {
                 let result = record(&worker, started, source, max_frames, &wake);
                 if let Err(error) = &result {

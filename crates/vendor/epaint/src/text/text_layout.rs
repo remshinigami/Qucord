@@ -91,7 +91,7 @@ pub fn layout(fonts: &mut FontsImpl, job: Arc<LayoutJob>) -> Galley {
     // For most of this we ignore the y coordinate:
 
     let mut paragraphs = vec![Paragraph::from_section_index(0)];
-    // RustCord: where the last shaped run ends in the job's text (a run can
+    // Qucord: where the last shaped run ends in the job's text (a run can
     // go on into the sections after its own, see `layout_shaped_run`).
     let mut shaped_end = 0;
     for (section_index, section) in job.sections.iter().enumerate() {
@@ -169,7 +169,7 @@ fn layout_section(
 
     let mut last_glyph_id = None;
 
-    // RustCord: emoji are pictures (see `crate::emoji`). Each sequence gets a
+    // Qucord: emoji are pictures (see `crate::emoji`). Each sequence gets a
     // square gap on its first character and nothing for the rest; the
     // tessellator draws the picture into the gap.
     let section_text = &job.text[byte_range.clone()];
@@ -257,7 +257,7 @@ fn layout_section(
                 unsnapped: false,
             });
 
-            // RustCord: the pen keeps its fractional position (each glyph is
+            // Qucord: the pen keeps its fractional position (each glyph is
             // drawn at the nearest pixel), so a line is as wide as in a browser
             // instead of every advance being rounded.
             paragraph.cursor_x += glyph_info.advance_width;
@@ -266,7 +266,7 @@ fn layout_section(
     }
 }
 
-/// RustCord: subpixel positioning. A glyph sits on the whole pixel left of
+/// Qucord: subpixel positioning. A glyph sits on the whole pixel left of
 /// the pen (`x_pixels`), shifted right by the nearest third of a pixel of the
 /// remainder: glyph images have a texel per LCD subpixel (see
 /// `FontImpl::allocate_glyph`), so that is one or two texels. Returns the
@@ -285,7 +285,7 @@ fn place_on_pixel_grid(x_pixels: f32, uv_rect: &mut UvRect) -> f32 {
     x_whole
 }
 
-/// RustCord: a letter of a script whose letters join (bidi class AL: Arabic,
+/// Qucord: a letter of a script whose letters join (bidi class AL: Arabic,
 /// Syriac, Thaana, N'Ko) or of a Brahmic script (see [`is_brahmic`]), which
 /// starts a run laid out by [`layout_shaped_run`]. Such letters are as wide
 /// as their word shapes them: [`crate::text::Fonts::glyph_width`] gives a letter's
@@ -294,14 +294,14 @@ pub fn starts_shaped_run(c: char) -> bool {
     is_brahmic(c) || c >= '\u{600}' && unicode_bidi::bidi_class(c) == unicode_bidi::BidiClass::AL
 }
 
-/// RustCord: what a shaped run goes on with: more such letters, the marks on
+/// Qucord: what a shaped run goes on with: more such letters, the marks on
 /// them and the joiners between them.
 pub fn continues_shaped_run(c: char) -> bool {
     use unicode_bidi::BidiClass::{AL, NSM};
     matches!(c, '\u{200C}' | '\u{200D}') || is_brahmic(c) || matches!(unicode_bidi::bidi_class(c), AL | NSM)
 }
 
-/// RustCord: the scripts of South and South-East Asia, written left to right,
+/// Qucord: the scripts of South and South-East Asia, written left to right,
 /// whose letters change with their neighbours: consonants join into
 /// conjuncts, and vowel signs go before, above or below the consonant they
 /// follow in the text. Devanagari to Sinhala (Bengali, Tamil, Telugu…), Thai,
@@ -310,7 +310,7 @@ fn is_brahmic(c: char) -> bool {
     matches!(c, '\u{900}'..='\u{DFF}' | '\u{E00}'..='\u{FFF}' | '\u{1000}'..='\u{109F}' | '\u{1780}'..='\u{17FF}')
 }
 
-/// RustCord: a combining mark drawn on the character before it (accents,
+/// Qucord: a combining mark drawn on the character before it (accents,
 /// stacked "Zalgo" marks, Hebrew points...): bidi class NSM, without the
 /// variation selectors, which belong to emoji sequences. Nothing before
 /// U+0300 is one, so most text pays a single compare.
@@ -320,14 +320,14 @@ fn is_combining_mark(c: char) -> bool {
         && !matches!(c, '\u{FE00}'..='\u{FE0F}' | '\u{E0100}'..='\u{E01EF}')
 }
 
-/// RustCord: whether `text[after..]` starts with a combining mark. A
+/// Qucord: whether `text[after..]` starts with a combining mark. A
 /// character from U+0300 on starts with a byte from 0xCC on in UTF-8, so
 /// other text is ruled out by one byte compare, without decoding.
 fn next_is_combining_mark(text: &str, after: usize) -> bool {
     text.as_bytes().get(after).is_some_and(|&b| b >= 0xCC) && text[after..].chars().next().is_some_and(is_combining_mark)
 }
 
-/// RustCord: lays out a run of joining letters from `start` as a whole
+/// Qucord: lays out a run of joining letters from `start` as a whole
 /// (laid out a character at a time they would all take their standalone
 /// forms): shaped (see `FontImpl::shape_run`), one glyph per character in the
 /// text's order, the first of each cluster carrying its picture and width and
@@ -385,7 +385,7 @@ fn layout_shaped_run(
     Some(end)
 }
 
-/// RustCord: lays out a character and the combining marks after it as one
+/// Qucord: lays out a character and the combining marks after it as one
 /// shaped cluster, so the font's mark positioning puts the marks on the
 /// letter and stacks them on each other (laid out a character at a time they
 /// would all land in the same spot). Like a browser, it takes the whole
@@ -416,7 +416,7 @@ fn layout_combining_cluster(
     Some(end)
 }
 
-/// RustCord: puts shaped clusters of `job.text[range]`, which starts in
+/// Qucord: puts shaped clusters of `job.text[range]`, which starts in
 /// section `section_index`, in the paragraph (see [`layout_shaped_run`]).
 #[allow(clippy::too_many_arguments)]
 fn push_shaped_clusters(
@@ -468,7 +468,7 @@ fn push_shaped_clusters(
     }
 }
 
-/// RustCord: the Unicode bidirectional algorithm over a paragraph that has
+/// Qucord: the Unicode bidirectional algorithm over a paragraph that has
 /// right-to-left text, with a left-to-right base direction as Discord's
 /// messages have (no `dir`): each glyph gets its level, for
 /// [`reorder_bidi_row`], and brackets inside right-to-left text are drawn
@@ -492,21 +492,21 @@ fn resolve_bidi_levels(fonts: &mut FontsImpl, job: &LayoutJob, paragraph: &mut P
     }
 }
 
-/// RustCord: a character that makes the text around it run right to left
+/// Qucord: a character that makes the text around it run right to left
 /// (a Hebrew or Arabic letter, or a right-to-left embedding).
 fn turns_right_to_left(c: char) -> bool {
     use unicode_bidi::BidiClass::{AL, R, RLE, RLI, RLO};
     c >= '\u{590}' && matches!(unicode_bidi::bidi_class(c), R | AL | RLE | RLO | RLI)
 }
 
-/// RustCord: whether anything in `text` runs right to left (see
+/// Qucord: whether anything in `text` runs right to left (see
 /// [`bidi_levels`]); a byte compare for most text.
 pub fn has_right_to_left(text: &str) -> bool {
     // (Characters from U+0580 on start with a byte from 0xD6 on in UTF-8.)
     text.bytes().any(|b| b >= 0xD6) && text.chars().any(turns_right_to_left)
 }
 
-/// RustCord: each character's level in the bidirectional algorithm (odd:
+/// Qucord: each character's level in the bidirectional algorithm (odd:
 /// right to left) in a left-to-right line, as [`layout`] resolves them, for
 /// text drawn in pieces (text between pictures) that have to be put in
 /// visual order. `None` when nothing in `text` runs right to left, which
@@ -519,14 +519,14 @@ pub fn bidi_levels(text: &str) -> Option<Vec<u8>> {
     Some(text.char_indices().map(|(byte, _)| info.levels[byte].number()).collect())
 }
 
-/// RustCord: the order to draw runs at `levels` in, left to right (rule L2
+/// Qucord: the order to draw runs at `levels` in, left to right (rule L2
 /// of the bidirectional algorithm).
 pub fn visual_order(levels: &[u8]) -> Vec<usize> {
     let levels: Vec<unicode_bidi::Level> = levels.iter().map(|&l| unicode_bidi::Level::new(l).unwrap_or_else(|_| unicode_bidi::Level::ltr())).collect();
     unicode_bidi::BidiInfo::reorder_visual(&levels)
 }
 
-/// RustCord: the other half of a bracket pair (Unicode's Bidi_Mirroring_Glyph,
+/// Qucord: the other half of a bracket pair (Unicode's Bidi_Mirroring_Glyph,
 /// for the brackets people type).
 fn mirror(c: char) -> Option<char> {
     Some(match c {
@@ -546,7 +546,7 @@ fn mirror(c: char) -> Option<char> {
     })
 }
 
-/// RustCord: puts a row with right-to-left text in visual order (rules L1
+/// Qucord: puts a row with right-to-left text in visual order (rules L1
 /// and L2 of the bidirectional algorithm). Only positions change: the glyphs
 /// stay in the text's order, for the cursor and selection. A left-to-right
 /// stretch keeps its spacing (kerning) and moves by whole pixels; other
@@ -937,7 +937,7 @@ fn halign_and_justify_row(
     let num_glyphs_in_range = glyph_range.1 - glyph_range.0;
     assert!(num_glyphs_in_range > 0);
 
-    // RustCord: with right-to-left text the row's first and last characters
+    // Qucord: with right-to-left text the row's first and last characters
     // needn't be at its ends (and it isn't justified).
     let bidi = row.glyphs.iter().any(Glyph::is_rtl);
     let justify = justify && !bidi;
@@ -1128,7 +1128,7 @@ fn tessellate_row(
     mesh.reserve_triangles(row.glyphs.len() * 2);
     mesh.reserve_vertices(row.glyphs.len() * 4);
 
-    // RustCord: backgrounds and lines go across the row in visual order.
+    // Qucord: backgrounds and lines go across the row in visual order.
     let visual;
     let glyphs = if (format_summary.any_background || format_summary.any_underline || format_summary.any_strikethrough)
         && row.glyphs.iter().any(Glyph::is_rtl)
@@ -1156,7 +1156,7 @@ fn tessellate_row(
         add_row_hline(point_scale, glyphs, &mut mesh, |glyph| {
             let format = &job.sections[glyph.section_index as usize].format;
             let stroke = format.underline;
-            // RustCord: just under the baseline, on whole pixels, where a
+            // Qucord: just under the baseline, on whole pixels, where a
             // browser draws it (egui put it at the bottom of the line box).
             let half_pixel = 0.5 / point_scale.pixels_per_point();
             let y = glyph.logical_rect().top() + glyph.font_ascent + (glyph.font_height * 0.07).max(1.0);
@@ -1238,7 +1238,7 @@ fn tessellate_glyphs(point_scale: PointScale, job: &LayoutJob, row: &Row, mesh: 
             left_top.y = point_scale.round_to_pixel(left_top.y);
 
             let rect = Rect::from_min_max(left_top, left_top + uv_rect.size);
-            // RustCord: a negative v marks a glyph the shader draws without
+            // Qucord: a negative v marks a glyph the shader draws without
             // LCD antialiasing (it takes the absolute value).
             let v_sign = if uv_rect.gray { -1.0 } else { 1.0 };
             let uv = Rect::from_min_max(

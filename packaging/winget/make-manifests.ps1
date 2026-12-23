@@ -1,4 +1,4 @@
-# Makes RustCord's winget manifests for one release, from the templates beside
+# Makes Qucord's winget manifests for one release, from the templates beside
 # this script ($version, $sha256 and $date in them are filled in):
 #   make-manifests.ps1 -Version 0.4.48 -Sha256 <installer's SHA-256> -Date 2026-12-10 -Out <folder>
 # .github/workflows/package-managers.yml runs it for every release and submits

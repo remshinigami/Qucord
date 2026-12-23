@@ -1,13 +1,13 @@
 # Puts every published release on Windows' package managers:
-# - Scoop: this repository is a Scoop bucket. bucket/rustcord.json gets the new
+# - Scoop: this repository is a Scoop bucket. bucket/qucord.json gets the new
 #   version and its installer's SHA-256, committed to main, and
-#   `scoop update rustcord` installs it.
+#   `scoop update qucord` installs it.
 # - winget: the manifests made from packaging/winget go to microsoft/winget-pkgs
 #   as a pull request, opened with Microsoft's wingetcreate from the fork of
 #   the account whose token is in the WINGET_TOKEN secret (a classic personal
 #   access token with the public_repo scope). Without that secret the
 #   manifests are only made, under the run's Artifacts.
-# A pull request that changes either is checked here: Scoop installs RustCord
+# A pull request that changes either is checked here: Scoop installs Qucord
 # from the bucket on a Windows machine, and the winget manifests are made.
 name: Package managers
 
@@ -60,7 +60,7 @@ jobs:
             echo "::error::v$version isn't a published release"
             exit 1
           fi
-          setup="RustCordSetup-$version.exe"
+          setup="QucordSetup-$version.exe"
           gh release download "v$version" -p "$setup" -p "$setup.sha256"
           sha256=$(sha256sum "$setup" | cut -d ' ' -f 1)
           published=$(cut -d ' ' -f 1 < "$setup.sha256" | tr 'A-F' 'a-f')
@@ -76,7 +76,7 @@ jobs:
 
   scoop:
     # The only job that may write to the repository: it changes
-    # bucket/rustcord.json on main, and never to an older version.
+    # bucket/qucord.json on main, and never to an older version.
     needs: release
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -87,19 +87,19 @@ jobs:
         with:
           ref: main
 
-      - name: Put the release in bucket/rustcord.json
+      - name: Put the release in bucket/qucord.json
         env:
           VERSION: ${{ needs.release.outputs.version }}
           SHA256: ${{ needs.release.outputs.sha256 }}
         run: |
-          python3 - bucket/rustcord.json "$VERSION" "$SHA256" <<'EOF'
+          python3 - bucket/qucord.json "$VERSION" "$SHA256" <<'EOF'
           import json, sys
           path, version, sha256 = sys.argv[1:]
           with open(path, encoding="utf-8") as f:
               manifest = json.load(f)
           number = lambda v: tuple(int(p) for p in v.split("."))
           if number(version) <= number(manifest["version"]):
-              print(f"bucket/rustcord.json already has {manifest['version']}")
+              print(f"bucket/qucord.json already has {manifest['version']}")
               sys.exit(0)
           manifest["version"] = version
           download = manifest["architecture"]["64bit"]
@@ -120,7 +120,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -am "Scoop bucket: RustCord $VERSION"
+          git commit -q -am "Scoop bucket: Qucord $VERSION"
           for attempt in 1 2 3; do
             if git push -q origin HEAD:main; then
               exit 0
@@ -130,7 +130,7 @@ jobs:
           exit 1
 
   scoop-check:
-    # What a Scoop user gets: RustCord installed from the bucket, without the
+    # What a Scoop user gets: Qucord installed from the bucket, without the
     # uninstaller (so it leaves updating to Scoop), with its Start menu
     # shortcut; then uninstalled again.
     needs: release
@@ -148,21 +148,21 @@ jobs:
           ./install-scoop.ps1 -RunAsAdmin
           Join-Path $env:USERPROFILE 'scoop\shims' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      - name: Install RustCord with it
+      - name: Install Qucord with it
         # As the README says, with this checkout as the bucket (on a branch, so
         # that Scoop's clone of it has one; as a file:// URL, which Scoop takes
         # for a Git URL where it refuses a plain folder).
         shell: pwsh
         run: |
           git checkout -q -B bucket-under-test
-          scoop bucket add rustcord "file:///$($PWD.Path -replace '\\', '/')"
+          scoop bucket add qucord "file:///$($PWD.Path -replace '\\', '/')"
           if ($LASTEXITCODE) { throw "scoop bucket add failed" }
-          scoop install rustcord/rustcord
+          scoop install qucord/qucord
           if ($LASTEXITCODE) { throw "scoop install failed" }
-          $dir = scoop prefix rustcord
-          if (-not (Test-Path "$dir\rustcord.exe")) { throw "rustcord.exe isn't in $dir" }
-          if (Test-Path "$dir\rustcord-uninstall.exe") { throw "the uninstaller is in $dir, so RustCord would update itself there" }
-          $link = Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs\Scoop Apps\RustCord.lnk'
+          $dir = scoop prefix qucord
+          if (-not (Test-Path "$dir\qucord.exe")) { throw "qucord.exe isn't in $dir" }
+          if (Test-Path "$dir\qucord-uninstall.exe") { throw "the uninstaller is in $dir, so Qucord would update itself there" }
+          $link = Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs\Scoop Apps\Qucord.lnk'
           if (-not (Test-Path $link)) { throw "no Start menu shortcut at $link" }
 
       - name: Check the manifest updates itself
@@ -171,9 +171,9 @@ jobs:
         # be the ones in the manifest.
         shell: pwsh
         run: |
-          $before = Get-Content bucket/rustcord.json -Raw | ConvertFrom-Json
-          & "$(scoop prefix scoop)\bin\checkver.ps1" -App rustcord -Dir bucket -ForceUpdate
-          $after = Get-Content bucket/rustcord.json -Raw | ConvertFrom-Json
+          $before = Get-Content bucket/qucord.json -Raw | ConvertFrom-Json
+          & "$(scoop prefix scoop)\bin\checkver.ps1" -App qucord -Dir bucket -ForceUpdate
+          $after = Get-Content bucket/qucord.json -Raw | ConvertFrom-Json
           foreach ($field in 'url', 'hash') {
             $was = $before.architecture.'64bit'.$field
             $now = $after.architecture.'64bit'.$field
@@ -184,7 +184,7 @@ jobs:
       - name: Uninstall it
         shell: pwsh
         run: |
-          scoop uninstall rustcord
+          scoop uninstall qucord
           if ($LASTEXITCODE) { throw "scoop uninstall failed" }
 
   winget:
@@ -230,8 +230,8 @@ jobs:
           New-Item -ItemType Directory -Force $state | Out-Null
           '{"Telemetry":{"disable":true}}' | Out-File (Join-Path $state 'settings.json') -Encoding ascii
           $PSNativeCommandUseErrorActionPreference = $false
-          gh api repos/microsoft/winget-pkgs/contents/manifests/r/RustCord/RustCord --silent 2>$null
+          gh api repos/microsoft/winget-pkgs/contents/manifests/r/Qucord/Qucord --silent 2>$null
           $listed = $LASTEXITCODE -eq 0
-          $title = if ($listed) { "New version: RustCord.RustCord version $env:VERSION" } else { "New package: RustCord.RustCord version $env:VERSION" }
+          $title = if ($listed) { "New version: Qucord.Qucord version $env:VERSION" } else { "New package: Qucord.Qucord version $env:VERSION" }
           ./wingetcreate.exe submit --no-open --prtitle $title manifests
           if ($LASTEXITCODE) { throw "wingetcreate submit failed" }

@@ -69,22 +69,22 @@ struct GlowWinitRunning<'app> {
     // NOTE: one painter shared by all viewports.
     painter: Rc<RefCell<egui_glow::Painter>>,
 
-    /// RustCord: what each viewport last presented (see [`OnScreen`]).
+    /// Qucord: what each viewport last presented (see [`OnScreen`]).
     on_screen: ViewportIdMap<OnScreen>,
 
-    /// RustCord: when each viewport's next frame may start (see [`Pace`]).
+    /// Qucord: when each viewport's next frame may start (see [`Pace`]).
     pace: ViewportIdMap<Pace>,
 
-    /// RustCord: the display's frame interval, and when it was looked up.
+    /// Qucord: the display's frame interval, and when it was looked up.
     display: Option<(Instant, std::time::Duration)>,
 }
 
-/// RustCord: the refresh rate (Hz) frames are paced to; 0, the default, uses
+/// Qucord: the refresh rate (Hz) frames are paced to; 0, the default, uses
 /// the window's monitor's. A test aid: a test window on a 60 Hz screen can
 /// stand in for one on a faster screen.
 pub static DISPLAY_HZ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// RustCord: frames are paced to the display. The pointer's every move (500 or
+/// Qucord: frames are paced to the display. The pointer's every move (500 or
 /// 1000 a second) would otherwise run the UI, where the display only shows a
 /// new frame every few ms. And a drawn frame made as soon as the last one was
 /// presented waits for the display inside the driver, which some (NVIDIA) do
@@ -101,7 +101,7 @@ struct Pace {
     work: std::time::Duration,
 }
 
-/// RustCord: the last frame a viewport presented. A new frame that would look
+/// Qucord: the last frame a viewport presented. A new frame that would look
 /// exactly the same (same shapes, no texture changes, same window) is not
 /// tessellated, drawn or presented again: moving the pointer over things that
 /// don't react to it, and the raw mouse motion egui wakes up for, would
@@ -112,7 +112,7 @@ struct OnScreen {
     at: Instant,
 }
 
-/// RustCord: what decides a frame's pixels besides its shapes.
+/// Qucord: what decides a frame's pixels besides its shapes.
 #[derive(PartialEq)]
 struct Look {
     size: [u32; 2],
@@ -453,7 +453,7 @@ impl<'app> WinitApp for GlowWinitApp<'app> {
         let glutin = running.glutin.borrow();
         let viewport_id = *glutin.viewport_from_window.get(&window_id)?;
         let window = glutin.viewports.get(&viewport_id)?.window.as_ref()?;
-        // RustCord: run.rs requests redraws here. A minimized or hidden
+        // Qucord: run.rs requests redraws here. A minimized or hidden
         // root may never receive RedrawRequested. Let its immediate window
         // drive the same update, including repaints requested by decoders.
         if viewport_id == ViewportId::ROOT && glutin.viewports.len() > 1
@@ -537,7 +537,7 @@ impl<'app> WinitApp for GlowWinitApp<'app> {
                     .focused_viewport
                     .and_then(|viewport| glutin.viewports.get_mut(&viewport))
                 {
-                    // RustCord: raw motion is passed on but wakes no frame. It
+                    // Qucord: raw motion is passed on but wakes no frame. It
                     // comes for every move of the mouse anywhere on screen while
                     // the window has focus, and nothing on screen depends on it;
                     // over the window, the pointer's own moves wake frames.
@@ -610,7 +610,7 @@ impl<'app> GlowWinitRunning<'app> {
             }
         };
 
-        // RustCord: see [`Pace`].
+        // Qucord: see [`Pace`].
         if let Some(pace) = self.pace.get(&viewport_id) {
             if Instant::now() < pace.next && self.on_screen.contains_key(&viewport_id) {
                 return Ok(EventResult::RepaintAt(window_id, pace.next));
@@ -658,7 +658,7 @@ impl<'app> GlowWinitRunning<'app> {
             .app
             .clear_color(&self.integration.egui_ctx.style().visuals);
 
-        // RustCord: the window is cleared only when a frame is drawn (RustCord
+        // Qucord: the window is cleared only when a frame is drawn (Qucord
         // paints nothing between the clear colour and egui), so a frame that
         // looks like the one on screen makes no GL calls at all.
 
@@ -725,7 +725,7 @@ impl<'app> GlowWinitRunning<'app> {
 
         egui_winit.handle_platform_output(&window, platform_output);
 
-        // RustCord: a frame that looks like the one on screen is not drawn again.
+        // Qucord: a frame that looks like the one on screen is not drawn again.
         let screen_size_in_pixels: [u32; 2] = window.inner_size().into();
         let counts = &egui_glow::painter::PAINTED;
         let step = Instant::now();
@@ -846,7 +846,7 @@ impl<'app> GlowWinitRunning<'app> {
             frame_timer.resume();
         }
 
-        // RustCord: when the next frame may start (see [`Pace`]).
+        // Qucord: when the next frame may start (see [`Pace`]).
         let pace = pace.entry(viewport_id).or_insert(Pace {
             next: started,
             work: std::time::Duration::ZERO,
@@ -888,7 +888,7 @@ impl<'app> GlowWinitRunning<'app> {
         }
     }
 
-    /// RustCord: how often the display under the viewport shows a new frame
+    /// Qucord: how often the display under the viewport shows a new frame
     /// (looked up again every few seconds: the window may have moved).
     fn frame_interval(&mut self, viewport_id: ViewportId) -> std::time::Duration {
         let now = Instant::now();
@@ -937,7 +937,7 @@ impl<'app> GlowWinitRunning<'app> {
         // See: https://github.com/emilk/egui/issues/903
         let mut repaint_asap = false;
 
-        // RustCord: anything but input (a resize, a move, focus, the theme...)
+        // Qucord: anything but input (a resize, a move, focus, the theme...)
         // may change what the window shows without changing egui's shapes.
         use winit::event::WindowEvent as E;
         if !matches!(
@@ -1313,7 +1313,7 @@ impl GlutinWindowContext {
                 &viewport.builder,
             );
 
-            // RustCord: a saved call window may have been on a display
+            // Qucord: a saved call window may have been on a display
             // that's since been unplugged. Clamp once, after winit knows
             // the scale and native decoration sizes of the new window.
             if viewport_id != ViewportId::ROOT && viewport.builder.position.is_some() {

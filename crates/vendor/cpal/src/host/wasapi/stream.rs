@@ -622,7 +622,7 @@ fn run_input(
     }
 
     let stream = &run_ctxt.stream;
-    // (RustCord: allocated for every format, for the packets flagged silent. As u64, it is
+    // (Qucord: allocated for every format, for the packets flagged silent. As u64, it is
     // aligned for any sample format.)
     let scratch_len = (stream.max_frames_in_buffer as usize * stream.bytes_per_frame as usize)
         .div_ceil(size_of::<u64>());
@@ -827,7 +827,7 @@ fn process_input(
 
             let byte_count = frames_available as usize * stream.bytes_per_frame as usize;
             let data = if flags & Audio::AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 {
-                // RustCord: the driver wrote nothing, the packet is to be taken as silence.
+                // Qucord: the driver wrote nothing, the packet is to be taken as silence.
                 // cpal 0.18.2 handed out what an earlier packet left there, which sounds like
                 // static with virtual microphones (https://github.com/RustAudio/cpal/issues/1376).
                 let silence = &mut scratch_buffer[..byte_count.div_ceil(size_of::<u64>())];

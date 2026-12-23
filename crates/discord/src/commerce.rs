@@ -1,4 +1,4 @@
-//! Quests, the collectibles Shop and Nitro: the shapes RustCord reads from
+//! Quests, the collectibles Shop and Nitro: the shapes Qucord reads from
 //! `GET /quests/@me`, `GET /collectibles-shop` and
 //! `GET /users/@me/billing/subscriptions` (only the fields it shows).
 

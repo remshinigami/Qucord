@@ -1,10 +1,10 @@
 // Adapted from Serein (https://github.com/ViceVerse-cz/Serein) at commit a0e72cc,
 // file `crates/discord-voice/src/mixer.rs`.
-// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; RustCord's
+// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; Qucord's
 // modifications are under the same terms. See crates/voice/NOTICE.md.
 //! One bounded decoder and reorder window per authenticated remote speaker.
 //!
-//! RustCord: a lost packet is rebuilt from the next one's in-band FEC when it is here.
+//! Qucord: a lost packet is rebuilt from the next one's in-band FEC when it is here.
 use crate::{Frame, crypto::MAX_PARTICIPANTS, jitter::Jitter};
 use opus2::{Channels, Decoder};
 

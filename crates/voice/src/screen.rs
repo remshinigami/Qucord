@@ -1,13 +1,13 @@
 // Adapted from Serein (https://github.com/ViceVerse-cz/Serein) at commit a0e72cc,
 // files `crates/discord-voice/src/screen.rs` and `crates/client-core/src/screen.rs`
 // (`Settings`).
-// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; RustCord's
+// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; Qucord's
 // modifications are under the same terms. See crates/voice/NOTICE.md.
 //
-// RustCord changes: screen capture on Windows and Linux (macOS capture removed; other
+// Qucord changes: screen capture on Windows and Linux (macOS capture removed; other
 // platforms report that sharing is unsupported; Linux capture is in `screen/*_linux.rs`,
 // adapted from a later Serein); cameras on Windows, Linux and, experimentally, macOS;
-// RustCord's quality presets and Discord-like bitrates; a
+// Qucord's quality presets and Discord-like bitrates; a
 // downscaled (1280 wide), demand-driven preview instead of a full-size one; raw frame
 // buffers recycled between capture and encoder; 5 s keyframe interval; statistics.
 // Pacing, keyframe handling, bitrate adaptation and the encoder fallback follow Serein.
@@ -61,7 +61,7 @@ mod pulse;
 /// screen-sharing portal).
 #[cfg(target_os = "linux")]
 pub(crate) use linux::Pick;
-/// Only Linux's portal picks outside RustCord.
+/// Only Linux's portal picks outside Qucord.
 #[cfg(not(target_os = "linux"))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Pick {}
@@ -87,7 +87,7 @@ pub(crate) const MAX_SHARE_HEIGHT: u32 = 2160;
 pub(crate) enum SourceId {
     Display(u64),
     Window(u64),
-    /// RustCord: a webcam (see `screen/camera_windows.rs`, `screen/camera_macos.rs` and
+    /// Qucord: a webcam (see `screen/camera_windows.rs`, `screen/camera_macos.rs` and
     /// `screen/camera_linux.rs`).
     Camera(u64),
     /// Linux: the desktop's screen-sharing portal asks which screen or window once the
@@ -365,7 +365,7 @@ pub(crate) fn thumbnail(id: SourceId, max_width: usize) -> Option<(usize, usize,
     {
         // A fresh thread gives WinRT its own apartment whatever the caller's thread uses.
         let frame = std::thread::Builder::new()
-            .name("rustcord-thumbnail".into())
+            .name("qucord-thumbnail".into())
             .spawn(move || capture::thumbnail(id))
             .ok()?
             .join()
@@ -459,7 +459,7 @@ impl Worker {
         };
         let worker_failure = failure.clone();
         std::thread::Builder::new()
-            .name("rustcord-screen".into())
+            .name("qucord-screen".into())
             .spawn(move || {
                 // The MFT event poll and capture pacing sleep 1 ms at a time.
                 let _resolution = crate::timer::Resolution::acquire();
@@ -781,7 +781,7 @@ fn encode_loop(
             {
                 None
             }
-            // A game picked from RustCord is minimized until the switch back to it.
+            // A game picked from Qucord is minimized until the switch back to it.
             #[cfg(target_os = "windows")]
             Err(mpsc::RecvTimeoutError::Timeout) if capture::source_minimized(settings.source) => {
                 first_frame_deadline = Some(Instant::now() + Duration::from_secs(15));
@@ -1156,7 +1156,7 @@ pub(crate) fn encoder(
         .usage_type(UsageType::ScreenContentRealTime)
         .rate_control_mode(RateControlMode::Bitrate)
         .complexity(Complexity::Low)
-        // RustCord: under a tight bitrate (Discord caps streams without Nitro near 4 Mbit/s)
+        // Qucord: under a tight bitrate (Discord caps streams without Nitro near 4 Mbit/s)
         // OpenH264 kept the picture sharp by skipping frames, so 1080p60 fell to about 17 fps.
         // The frame rate asked for is kept; the picture is coarser instead.
         .skip_frames(false)

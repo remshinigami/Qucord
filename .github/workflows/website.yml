@@ -1,4 +1,4 @@
-# Deploys rustcord.app (website/) whenever a release is published, full or beta,
+# Deploys github.com/remshinigami/Qucord (website/) whenever a release is published, full or beta,
 # so the site's version numbers, download links and changelog follow each release
 # without a hand-made deploy. The pages also ask /api/releases for newer numbers,
 # but that is a Pages Function, and the Cloudflare account's Functions stop for

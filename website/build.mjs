@@ -23,7 +23,7 @@ import { REPO, RELEASES_URL, REPO_URL, assetUrl, changelog, releases, stars } fr
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const SRC = join(ROOT, "src");
 const DIST = join(ROOT, "dist");
-const SITE = "https://rustcord.app";
+const SITE = "https://github.com/remshinigami/Qucord";
 
 // English at the root, every other language under its own folder.
 const LOCALES = [
@@ -45,10 +45,10 @@ const LOCALES = [
 const PAGES = [
   { id: "home", src: "home.html", path: "/", localized: true, title: "meta.homeTitle", description: "meta.homeDescription" },
   { id: "download", src: "download.html", path: "/download", localized: true, title: "meta.downloadTitle", description: "meta.downloadDescription" },
-  { id: "legal", src: "terms.html", path: "/terms", title: "RustCord terms of use", description: "The terms for using rustcord.app and the RustCord downloads offered on it." },
-  { id: "legal", src: "privacy.html", path: "/privacy", title: "RustCord privacy notice", description: "What rustcord.app and the RustCord app collect, send and keep: no analytics, no cookies, no telemetry." },
-  { id: "legal", src: "security.html", path: "/security", title: "RustCord security policy", description: "How to report a security problem in RustCord privately, and how to check that a download is genuine." },
-  { id: "notfound", src: "404.html", path: "/404", title: "Page not found · RustCord", description: "This page doesn't exist on rustcord.app." },
+  { id: "legal", src: "terms.html", path: "/terms", title: "Qucord terms of use", description: "The terms for using github.com/remshinigami/Qucord and the Qucord downloads offered on it." },
+  { id: "legal", src: "privacy.html", path: "/privacy", title: "Qucord privacy notice", description: "What github.com/remshinigami/Qucord and the Qucord app collect, send and keep: no analytics, no cookies, no telemetry." },
+  { id: "legal", src: "security.html", path: "/security", title: "Qucord security policy", description: "How to report a security problem in Qucord privately, and how to check that a download is genuine." },
+  { id: "notfound", src: "404.html", path: "/404", title: "Page not found · Qucord", description: "This page doesn't exist on github.com/remshinigami/Qucord." },
 ];
 
 const read = (...parts) => readFileSync(join(...parts), "utf8");
@@ -148,7 +148,7 @@ function render(template, context) {
 
 // ---------------------------------------------------------------- generated files
 
-// The Beta icon: RustCord's logo with its orange swapped for a violet-to-blue gradient.
+// The Beta icon: Qucord's logo with its orange swapped for a violet-to-blue gradient.
 function betaIcon(logo) {
   const gradient =
     '<linearGradient id="rc-beta" x1="0" y1="0" x2="1" y2="1">' +
@@ -217,10 +217,10 @@ function downloadFallback(os, release) {
 <meta charset="utf-8">
 <meta name="robots" content="noindex">
 <meta http-equiv="refresh" content="0; url=${url}">
-<title>Downloading RustCord ${release.version}</title>
+<title>Downloading Qucord ${release.version}</title>
 </head>
 <body>
-<p>Downloading RustCord ${release.version}. If nothing happens, <a href="${url}">download it here</a>, or see <a href="${RELEASES_URL}">every release</a>.</p>
+<p>Downloading Qucord ${release.version}. If nothing happens, <a href="${url}">download it here</a>, or see <a href="${RELEASES_URL}">every release</a>.</p>
 </body>
 </html>
 `;
@@ -263,7 +263,7 @@ async function loadData(offline) {
 // The Windows setup's checksum and the commit its tag points at, for the home page's
 // "gh release verify-asset" terminal. Null when GitHub can't say: the lines are left out.
 async function verifyDetails(stable) {
-  const headers = { "User-Agent": "rustcord-site-build" };
+  const headers = { "User-Agent": "qucord-site-build" };
   const ok = (response) => (response.ok ? response : Promise.reject(new Error(`${response.status} ${response.url}`)));
   try {
     const [sum, commit] = await Promise.all([
@@ -394,7 +394,7 @@ async function main() {
         issues: `${REPO_URL}/issues`,
         report: `${REPO_URL}/security/advisories/new`,
         connections: `${REPO_URL}#privacy`,
-        aur: "https://aur.archlinux.org/packages/rustcord-bin",
+        aur: "https://aur.archlinux.org/packages/qucord-bin",
         scoop: "https://scoop.sh",
         ghcli: "https://cli.github.com",
         discordTerms: "https://discord.com/terms",

@@ -1,5 +1,5 @@
 {
-  description = "RustCord - a Discord client written in Rust";
+  description = "Qucord - a Discord client written in Rust";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -25,12 +25,12 @@
           ];
         in {
           default = pkgs.rustPlatform.buildRustPackage {
-            pname = "rustcord";
+            pname = "qucord";
             version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).workspace.package.version;
             src = self;
 
             cargoLock.lockFile = ./Cargo.lock;
-            cargoBuildFlags = [ "-p" "rustcord" ];
+            cargoBuildFlags = [ "-p" "qucord" ];
             doCheck = false;
 
             # bindgenHook: libclang for BoringSSL's bindings (Discord's traffic uses Chrome's TLS).
@@ -56,7 +56,7 @@
               gappsWrapperArgs+=(--prefix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath runtimeLibs})
             '';
 
-            meta.mainProgram = "rustcord";
+            meta.mainProgram = "qucord";
           };
         });
 

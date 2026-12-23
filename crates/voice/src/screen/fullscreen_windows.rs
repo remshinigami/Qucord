@@ -1,14 +1,14 @@
-// RustCord's own (MIT OR Apache-2.0, like the rest of this crate). See crates/voice/NOTICE.md.
+// Qucord's own (MIT OR Apache-2.0, like the rest of this crate). See crates/voice/NOTICE.md.
 //! Games in exclusive fullscreen, which Windows can't capture on some PCs.
 //!
 //! A graphics driver can switch a game whose window exactly covers its screen to exclusive
 //! fullscreen (NVIDIA's OpenGL does this for Minecraft Java). The game's pictures then go to
 //! the display directly. On Windows 11 24H2 and later with more than one screen, they reach
 //! neither Windows Graphics Capture nor Desktop Duplication (OBS issue 14021). The stream
-//! shows the last picture, and the pointer RustCord draws keeps moving over it.
+//! shows the last picture, and the pointer Qucord draws keeps moving over it.
 //!
 //! The driver does this only for a window that is exactly the size of its screen. So while a
-//! share's picture stands still and Windows reports its screen exclusively owned, RustCord
+//! share's picture stands still and Windows reports its screen exclusively owned, Qucord
 //! makes the game's window one pixel taller, with the extra row off the screen. The game is
 //! composed and captured again, and Windows still treats it as fullscreen: the taskbar stays
 //! hidden and notifications are held back. The window gets its size back when the share ends
@@ -421,7 +421,7 @@ impl Look for Desktop<'_> {
             }
             let mut process = 0;
             let thread = GetWindowThreadProcessId(front, Some(&mut process));
-            // Never RustCord's own window.
+            // Never Qucord's own window.
             if thread == 0 || process == GetCurrentProcessId() {
                 return None;
             }

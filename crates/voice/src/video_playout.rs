@@ -1,9 +1,9 @@
 // Adapted from Serein (https://github.com/ViceVerse-cz/Serein) at commit a0e72cc,
 // file `crates/discord-voice/src/video_playout.rs`.
-// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; RustCord's
+// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; Qucord's
 // modifications are under the same terms. See crates/voice/NOTICE.md.
 //
-// RustCord changes: H.264 only; its statistics are read by the tests only, apart from a
+// Qucord changes: H.264 only; its statistics are read by the tests only, apart from a
 // discarded-picture count for the application's stream statistics.
 //! Bounded decode scheduling. RTP clock ownership lives only in stream_sync.
 use crate::{
@@ -111,7 +111,7 @@ impl Playout {
         self.stats.expired += u64::from(expired);
         // A late picture, or one timed a little before the last (the A/V clock moved), is
         // still decoded, in arrival order: the pictures after it predict from it, so
-        // throwing it away (as RustCord did until 0.4.50) froze video until the next
+        // throwing it away (as Qucord did until 0.4.50) froze video until the next
         // keyframe. The queue is first in, first out, so it plays right after the last.
         if source_change || ahead {
             self.stats.source_changes += u64::from(source_change);

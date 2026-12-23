@@ -1,4 +1,4 @@
-// RustCord's own (MIT OR Apache-2.0). See crates/voice/NOTICE.md.
+// Qucord's own (MIT OR Apache-2.0). See crates/voice/NOTICE.md.
 //! What went wrong with a call's audio, counted lock-free on the media and device threads
 //! and written to the log twice a minute while anything is non-zero. A call that "paused
 //! and came back" leaves a line saying whether the network lost packets, the media thread
@@ -45,7 +45,7 @@ counters! {
     // Microphone: frames lost before they could be sent.
     CAPTURE_OVERRUNS: "microphone overruns",
     CAPTURE_DROPPED: "microphone frames dropped",
-    // Sound the system lost before RustCord could read it.
+    // Sound the system lost before Qucord could read it.
     CAPTURE_GAPS: "microphone gaps",
 }
 /// The worst lateness of a media tick since the last report, in milliseconds.

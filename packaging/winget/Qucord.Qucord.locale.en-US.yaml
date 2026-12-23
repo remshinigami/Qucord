@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: Qucord.Qucord
+PackageVersion: $version
+PackageLocale: en-US
+Publisher: Qucord
+PublisherUrl: https://github.com/remshinigami/Qucord
+PublisherSupportUrl: https://github.com/remshinigami/Qucord/issues
+Author: remshinigami
+PackageName: Qucord
+PackageUrl: https://github.com/remshinigami/Qucord
+License: PolyForm Noncommercial 1.0.0
+LicenseUrl: https://github.com/remshinigami/Qucord/blob/main/LICENSE
+Copyright: Copyright (c) 2026 remshinigami
+ShortDescription: A lightweight, native Discord client written in Rust.
+Description: |-
+  Qucord is a native Discord client written in Rust, with no Electron: one small program that looks and feels like Discord, with chat, voice calls, Go Live, Rich Presence and Qucord plugins.
+  Qucord is unofficial and not made or endorsed by Discord. Third-party clients are against Discord's Terms of Service and could get your account flagged. Use it at your own risk.
+Moniker: qucord
+Tags:
+- chat
+- discord
+- discord-client
+- native
+- rust
+- voice-chat
+ReleaseNotesUrl: https://github.com/remshinigami/Qucord/releases/tag/v$version
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

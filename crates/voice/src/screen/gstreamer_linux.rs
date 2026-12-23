@@ -1,9 +1,9 @@
 // Adapted from Serein (https://github.com/ViceVerse-cz/Serein) at commit 5835bac,
 // file `crates/discord-voice/src/screen/gstreamer.rs`.
-// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; RustCord's
+// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; Qucord's
 // modifications are under the same terms. See crates/voice/NOTICE.md.
 //
-// RustCord changes: RustCord's 5 s keyframe interval; a preview at most 1280 wide at the
+// Qucord changes: Qucord's 5 s keyframe interval; a preview at most 1280 wide at the
 // selected stream rate, delivered as RGBA; the software encoder receives I420 from GStreamer
 // instead of BGRA; GStreamer older than 1.22 (no `videoconvertscale`) scales, then converts;
 // stream statistics name the encoder; cameras (`camera_linux.rs`) as a source.
@@ -647,7 +647,7 @@ mod tests {
         pub struct CycleClock;
         #[glib::object_subclass]
         impl ObjectSubclass for CycleClock {
-            const NAME: &'static str = "RustCordTestCycleClock";
+            const NAME: &'static str = "QucordTestCycleClock";
             type Type = super::CycleClock;
             type ParentType = gst::SystemClock;
         }
@@ -667,7 +667,7 @@ mod tests {
         pub struct ClockSource;
         #[glib::object_subclass]
         impl ObjectSubclass for ClockSource {
-            const NAME: &'static str = "RustCordTestClockSource";
+            const NAME: &'static str = "QucordTestClockSource";
             type Type = super::ClockSource;
             type ParentType = gst::Bin;
         }

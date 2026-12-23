@@ -1,10 +1,10 @@
 // Adapted from Serein (https://github.com/ViceVerse-cz/Serein) at commit 5835bac, files
 // `crates/discord-voice/src/screen/linux.rs` and `crates/discord-voice/src/screen.rs`
 // (`sources`).
-// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; RustCord's
+// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; Qucord's
 // modifications are under the same terms. See crates/voice/NOTICE.md.
 //
-// RustCord changes: runs as RustCord's share worker, so its preview (only while the
+// Qucord changes: runs as Qucord's share worker, so its preview (only while the
 // application shows it), statistics and log replace Serein's status label and diagnostics;
 // a native X11 session lists its monitors first and the whole desktop is sized from the root
 // window; a failed audio capture ends only the shared audio, which is captured only while the
@@ -82,7 +82,7 @@ impl Pick {
         let (answer, answered) = std::sync::mpsc::sync_channel(1);
         let (release, released) = tokio::sync::oneshot::channel::<()>();
         std::thread::Builder::new()
-            .name("rustcord-portal".into())
+            .name("qucord-portal".into())
             .spawn(move || {
                 // The session's D-Bus connection is driven by this runtime until it is closed.
                 let runtime = match tokio::runtime::Builder::new_current_thread()

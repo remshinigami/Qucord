@@ -1,6 +1,6 @@
 // Adapted from Serein (https://github.com/ViceVerse-cz/Serein) at commit a0e72cc,
 // file `crates/discord-voice/src/timer.rs`.
-// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; RustCord's
+// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; Qucord's
 // modifications are under the same terms. See crates/voice/NOTICE.md.
 //! Media threads with a precise OS timer.
 //!
@@ -194,7 +194,7 @@ where
             let _resolution = Resolution::acquire();
             // The call's own loop carries the microphone and everything you hear; stream
             // loops pace video and stay at normal priority.
-            let _realtime = (name == "rustcord-voice").then(|| Realtime::acquire("media"));
+            let _realtime = (name == "qucord-voice").then(|| Realtime::acquire("media"));
             let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()

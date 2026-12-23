@@ -1,9 +1,9 @@
 // Adapted from Serein (https://github.com/ViceVerse-cz/Serein) at commit 5835bac,
 // file `crates/discord-voice/src/screen/portal_linux.rs`.
-// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; RustCord's
+// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; Qucord's
 // modifications are under the same terms. See crates/voice/NOTICE.md.
 //
-// RustCord changes: RustCord's request and session tokens; the session is shared (`&self`),
+// Qucord changes: Qucord's request and session tokens; the session is shared (`&self`),
 // so the pick can be made before going live and kept through every capture of the share,
 // with its `Closed` signal handed to the thread that keeps the session.
 //! Session-only screen selection through the desktop portal; never enumerates other apps.
@@ -123,7 +123,7 @@ impl Portal {
         let portal = proxy(connection, &owner, DESKTOP, SCREENCAST).await?;
         let sender = connection.unique_name().ok_or(UNAVAILABLE)?.as_str()[1..].replace('.', "_");
         let session = OwnedObjectPath::try_from(format!(
-            "/org/freedesktop/portal/desktop/session/{sender}/rustcord"
+            "/org/freedesktop/portal/desktop/session/{sender}/qucord"
         ))
         .map_err(|_| INVALID)?;
         let mut closed = signals(
@@ -136,14 +136,14 @@ impl Portal {
         )
         .await?;
         let options = HashMap::from([
-            ("handle_token", Value::from("rustcord_create")),
-            ("session_handle_token", Value::from("rustcord")),
+            ("handle_token", Value::from("qucord_create")),
+            ("session_handle_token", Value::from("qucord")),
         ]);
         let response = request(
             connection,
             &owner,
             &sender,
-            "rustcord_create",
+            "qucord_create",
             stop,
             portal.call_method("CreateSession", &options),
         )
@@ -161,7 +161,7 @@ impl Portal {
             return Err("The desktop's screen-sharing portal can't show the pointer as asked");
         }
         let options = HashMap::from([
-            ("handle_token", Value::from("rustcord_select")),
+            ("handle_token", Value::from("qucord_select")),
             ("types", Value::from(types & 3)),
             ("multiple", Value::from(false)),
             ("cursor_mode", Value::from(cursor_mode)),
@@ -171,17 +171,17 @@ impl Portal {
             connection,
             &owner,
             &sender,
-            "rustcord_select",
+            "qucord_select",
             stop,
             portal.call_method("SelectSources", &(&session, &options)),
         )
         .await?;
-        let options = HashMap::from([("handle_token", Value::from("rustcord_start"))]);
+        let options = HashMap::from([("handle_token", Value::from("qucord_start"))]);
         let mut response = request(
             connection,
             &owner,
             &sender,
-            "rustcord_start",
+            "qucord_start",
             stop,
             portal.call_method("Start", &(&session, "", &options)),
         )

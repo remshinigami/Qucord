@@ -1,9 +1,9 @@
 // Adapted from Serein (https://github.com/ViceVerse-cz/Serein) at commit a0e72cc,
 // files `crates/discord-voice/src/audio.rs` and `crates/platform/src/audio.rs`.
-// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; RustCord's
+// Copyright (c) 2026 Serein contributors. Licensed under MIT OR Apache-2.0; Qucord's
 // modifications are under the same terms. See crates/voice/NOTICE.md.
 //
-// RustCord changes: the system default devices (followed when they change) or the devices
+// Qucord changes: the system default devices (followed when they change) or the devices
 // chosen in settings (`settings.rs`), microphone/speaker volume and RNNoise "Voice
 // Isolation" from those settings, echo cancellation fed with what the speakers played
 // (`echo.rs`), a loopback mic test, no preview, a fixed energy gate for sending, and
@@ -174,7 +174,7 @@ impl Audio {
         let gate = Arc::new(Gate::default());
         let worker_gate = gate.clone();
         let (sounds, player) = crate::mic_sound::channel();
-        let name = if loopback { "rustcord-mic-test" } else { "rustcord-voice-audio" };
+        let name = if loopback { "qucord-mic-test" } else { "qucord-voice-audio" };
         let thread = std::thread::Builder::new()
             .name(name.into())
             .spawn(move || worker(&worker_gate, &capture, &playback, loopback, player, fail))
@@ -1491,7 +1491,7 @@ mod tests {
         assert_eq!(size, expected);
     }
     /// How much of 3 s of sound arrives when the reader is held up for 60 ms now and then, with
-    /// CPAL's buffer and with RustCord's. Opens the default microphone; nothing is kept:
+    /// CPAL's buffer and with Qucord's. Opens the default microphone; nothing is kept:
     /// `cargo test -p voice -- --ignored --nocapture a_held_up_microphone`.
     #[test]
     #[ignore = "needs a microphone"]

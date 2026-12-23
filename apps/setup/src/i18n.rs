@@ -1,11 +1,11 @@
 //! The words of the installer's and uninstaller's windows, in the language
-//! Windows is shown in when RustCord has it (Discord's languages, as in the
+//! Windows is shown in when Qucord has it (Discord's languages, as in the
 //! app); in English otherwise.
 //!
 //! The translations, `i18n/<language>.json` (English → that language), come
 //! in the program's archive, as the fonts do: a program carrying a lot of
 //! data of its own looks packed to antivirus programs (see `set_fonts`).
-//! `rustcord-pack` puts them in the installer's archive and in one of their
+//! `qucord-pack` puts them in the installer's archive and in one of their
 //! own appended to the uninstaller it packs.
 
 use std::collections::HashMap;
@@ -33,7 +33,7 @@ pub fn load(program: &Path) {
     }
 }
 
-/// A debug build shown without an archive (`RUSTCORD_SETUP_PREVIEW`) takes
+/// A debug build shown without an archive (`QUCORD_SETUP_PREVIEW`) takes
 /// the translations from the checkout.
 #[cfg(debug_assertions)]
 pub fn load_from_checkout() {
@@ -96,7 +96,7 @@ fn fill(text: &str, args: &[(&str, &str)]) -> String {
 /// Windows' display languages, most wanted first ("de-DE", "zh-Hant-TW").
 fn preferred() -> Vec<String> {
     #[cfg(debug_assertions)]
-    if let Ok(language) = std::env::var("RUSTCORD_SETUP_LANG") {
+    if let Ok(language) = std::env::var("QUCORD_SETUP_LANG") {
         return vec![language];
     }
     use windows::core::PWSTR;
@@ -252,7 +252,7 @@ mod tests {
         assert_eq!(pick_one("en-US").as_deref(), Some("en-US"));
         assert_eq!(pick_one("en-GB"), None);
         assert_eq!(pick_one("en-AU"), None);
-        // A language RustCord lacks gives way to the next one Windows lists.
+        // A language Qucord lacks gives way to the next one Windows lists.
         assert_eq!(pick(&["ca-ES".into(), "es-ES".into()], HAVE).as_deref(), Some("es-ES"));
         assert_eq!(pick(&["ar-SA".into()], HAVE), None);
     }
@@ -302,7 +302,7 @@ mod tests {
             for (english, text) in &words {
                 assert!(used.contains(english), "{name}: \"{english}\" isn't shown anywhere");
                 assert_eq!(names(english), names(text), "{name}: \"{english}\"");
-                // (The window's title is what comes before it: "RustCord Setup".)
+                // (The window's title is what comes before it: "Qucord Setup".)
                 assert_eq!(english.contains(" \u{b7} "), text.contains(" \u{b7} "), "{name}: \"{english}\"");
             }
             if name != "en-US.json" {

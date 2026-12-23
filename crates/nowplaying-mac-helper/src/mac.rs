@@ -193,7 +193,7 @@ fn state() -> MutexGuard<'static, State> {
 /// neither used). It never returns: the process ends when stdin or stdout
 /// closes.
 #[no_mangle]
-pub extern "C" fn rustcord_nowplaying_run(_perl: *mut c_void, _sub: *mut c_void) {
+pub extern "C" fn qucord_nowplaying_run(_perl: *mut c_void, _sub: *mut c_void) {
     // A write to a closed stdout then fails (and ends the process, see
     // `send`) instead of a SIGPIPE ending it.
     // SAFETY: Ignoring a signal touches no Rust state.
@@ -231,8 +231,8 @@ fn quit(code: i32) -> ! {
     unsafe { libc::_exit(code) }
 }
 
-/// RustCord keeps stdin open while it wants readings: when it closes
-/// (RustCord stopped listening, or quit), the process ends.
+/// Qucord keeps stdin open while it wants readings: when it closes
+/// (Qucord stopped listening, or quit), the process ends.
 fn watch_stdin() -> bool {
     std::thread::Builder::new()
         .name("stdin".into())
@@ -257,7 +257,7 @@ fn start() -> Option<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>> {
     let api = API.get_or_init(Api::load).as_ref()?;
     // SAFETY: A serial queue (no attributes) with a constant label, kept for
     // the process's life.
-    let queue = unsafe { dispatch_queue_create(c"rustcord.nowplaying".as_ptr(), ptr::null_mut()) };
+    let queue = unsafe { dispatch_queue_create(c"qucord.nowplaying".as_ptr(), ptr::null_mut()) };
     if queue.is_null() {
         return None;
     }
@@ -383,7 +383,7 @@ fn read_again_if_changed(mut s: MutexGuard<'_, State>) {
     }
 }
 
-/// Writes a line; RustCord gone (stdout closed) ends the process.
+/// Writes a line; Qucord gone (stdout closed) ends the process.
 fn send(line: &str) {
     let mut out = std::io::stdout().lock();
     if out.write_all(line.as_bytes()).and_then(|()| out.write_all(b"\n")).and_then(|()| out.flush()).is_err() {

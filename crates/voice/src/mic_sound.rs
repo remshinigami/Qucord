@@ -1,5 +1,5 @@
-// RustCord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
-//! Soundboard sounds played into your own outgoing voice (RustCord's MicSoundboard
+// Qucord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
+//! Soundboard sounds played into your own outgoing voice (Qucord's MicSoundboard
 //! plugin), for calls where Discord's soundboard can't be used.
 //!
 //! The client decodes a sound before it plays (mono, 48 kHz, its volume applied) and

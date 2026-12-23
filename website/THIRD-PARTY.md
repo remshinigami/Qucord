@@ -4,7 +4,7 @@ The site's design and motion are inspired by T3 Code's website, [t3.codes](https
 (source: `apps/marketing` in [pingdotgg/t3code](https://github.com/pingdotgg/t3code)). The page
 layout, the floating hero marks that spin in and follow the pointer, the rise-in timings,
 the button styles and the download page's Stable/Nightly switch follow that site, rewritten
-for RustCord. Its licence:
+for Qucord. Its licence:
 
 ```
 MIT License

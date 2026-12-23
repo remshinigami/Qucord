@@ -1,5 +1,5 @@
 //! The installer's and uninstaller's window: one dark window drawn with
-//! Direct2D, with RustCord's logo at the top and its orange on the buttons.
+//! Direct2D, with Qucord's logo at the top and its orange on the buttons.
 //! Its page changes in place (options → progress → result) without the
 //! window closing in between. Keyboard: Tab / Shift+Tab move between
 //! controls, Enter and Space press them, Esc cancels.
@@ -125,7 +125,7 @@ impl Page {
     }
 }
 
-/// RustCord's own font (the installer has it in its archive, see
+/// Qucord's own font (the installer has it in its archive, see
 /// `archive_fonts`), for the windows opened after this; without it they use
 /// Segoe UI. (Font files are not built into the program itself: a few hundred
 /// kilobytes of them made Microsoft Defender's machine learning call the
@@ -134,7 +134,7 @@ pub fn set_fonts(fonts: Vec<Vec<u8>>) {
     FONT_FILES.with(|f| *f.borrow_mut() = fonts);
 }
 
-/// What the top of every window of this program says under "RustCord", and
+/// What the top of every window of this program says under "Qucord", and
 /// the steps shown under it (none: no step bar).
 pub fn set_header(subtitle: &str, steps: &[&str]) {
     HEADER.with(|h| *h.borrow_mut() = (subtitle.to_string(), steps.iter().map(|s| s.to_string()).collect()));
@@ -275,7 +275,7 @@ const CLOSE_HOVER: u32 = 0xe81123;
 
 /// The logo, drawn at the window's top left (by Direct2D's SVG renderer, so
 /// it is sharp at any scale).
-const LOGO_SVG: &str = include_str!("../../rustcord/assets/rustcord.svg");
+const LOGO_SVG: &str = include_str!("../../qucord/assets/qucord.svg");
 
 const REGULAR: u32 = 400;
 const MEDIUM: u32 = 500;
@@ -565,12 +565,12 @@ const ANIMATION_TIMER: usize = 2;
 
 unsafe fn create_window(state: &State) -> windows::core::Result<HWND> {
     let module = GetModuleHandleW(None)?;
-    let class = w!("RustCordSetupWindow");
+    let class = w!("QucordSetupWindow");
     let wc = WNDCLASSEXW {
         cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
         lpfnWndProc: Some(window_proc),
         hInstance: module.into(),
-        // (Its icon: resource number 1, RustCord's.)
+        // (Its icon: resource number 1, Qucord's.)
         hIcon: LoadIconW(module, PCWSTR(std::ptr::without_provenance(1))).unwrap_or_default(),
         hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
         lpszClassName: class,
@@ -607,7 +607,7 @@ unsafe fn create_window(state: &State) -> windows::core::Result<HWND> {
     let mut y = work.top + ((work.bottom - work.top) - h) / 2;
     // (A debug build's preview can be put somewhere: "x,y" in screen pixels.)
     if cfg!(debug_assertions) {
-        if let Some((px, py)) = std::env::var("RUSTCORD_SETUP_PREVIEW_AT").ok().and_then(|v| v.split_once(',').and_then(|(a, b)| Some((a.trim().parse().ok()?, b.trim().parse().ok()?)))) {
+        if let Some((px, py)) = std::env::var("QUCORD_SETUP_PREVIEW_AT").ok().and_then(|v| v.split_once(',').and_then(|(a, b)| Some((a.trim().parse().ok()?, b.trim().parse().ok()?)))) {
             (x, y) = (px, py);
         }
     }
@@ -776,7 +776,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wparam: WPARAM, 
 struct Resources {
     d2d: ID2D1Factory,
     dwrite: IDWriteFactory,
-    /// RustCord's font, if it is built in and this Windows can load it.
+    /// Qucord's font, if it is built in and this Windows can load it.
     fonts: Option<(IDWriteFontCollection, String)>,
     /// The system font for each weight: Segoe UI Variable (Windows 11) or Segoe UI.
     system_font: String,

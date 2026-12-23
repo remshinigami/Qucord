@@ -1,9 +1,9 @@
-// RustCord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
+// Qucord addition (not from Serein); MIT OR Apache-2.0 like the rest of the crate.
 //! Ogg Opus files written a packet at a time (RFC 3533 pages, RFC 7845 mapping): the
-//! voice messages RustCord sends. The two headers come first, each on a page of its own,
+//! voice messages Qucord sends. The two headers come first, each on a page of its own,
 //! then the audio packets, a page about every second, the last page marked as the end
 //! of the stream. Every page carries its checksum: Discord's apps and browsers check it,
-//! even though RustCord's own reader (`ogg_opus.rs`) doesn't.
+//! even though Qucord's own reader (`ogg_opus.rs`) doesn't.
 
 /// Ogg's page checksum: CRC-32 with the polynomial 0x04C11DB7, most significant bit first,
 /// starting from zero and not inverted at the end (RFC 3533 section 6).

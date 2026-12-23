@@ -4,7 +4,7 @@
 //! IDENTIFY sends the web client's `capabilities`
 //! ([`crate::fingerprint::CAPABILITIES`]): a set of switches, each asking for
 //! a newer form of READY or of the events after it. What they change for
-//! RustCord (names from the community's documentation; Discord publishes none):
+//! Qucord (names from the community's documentation; Discord publishes none):
 //!
 //! | bit | name | what changes |
 //! |---|---|---|
@@ -480,7 +480,7 @@ struct Payload {
 }
 
 /// Parse a payload. READY (tens of MB on a big account) keeps only the parts
-/// RustCord reads; everything else is skipped without being built in memory.
+/// Qucord reads; everything else is skipped without being built in memory.
 fn parse_payload(text: &str) -> Result<Payload, serde_json::Error> {
     let env: Envelope = serde_json::from_str(text)?;
     let data = match env.d {
@@ -491,8 +491,8 @@ fn parse_payload(text: &str) -> Result<Payload, serde_json::Error> {
     Ok(Payload { op: env.op, seq: env.s, name: env.t, data })
 }
 
-/// READY's data, or the snapshot RustCord saved from it, with only the parts
-/// RustCord reads (see `ready_lite`). Snapshots saved before 0.4.44 hold the
+/// READY's data, or the snapshot Qucord saved from it, with only the parts
+/// Qucord reads (see `ready_lite`). Snapshots saved before 0.4.44 hold the
 /// servers' channels as lists: read like this, they don't become a `Value`
 /// tree either.
 pub fn parse_ready(json: &str) -> Result<Value, serde_json::Error> {
@@ -528,7 +528,7 @@ mod ready_lite {
             "premium_features",
             // The server's tag (server dropdown → Server Tag).
             "profile",
-            // How many people are in it (Rencord's MemberCount).
+            // How many people are in it (Qucord's MemberCount).
             "member_count",
             // Active threads in this guild (the channel list shows the ones you joined).
             "threads",
@@ -904,7 +904,7 @@ where
                     // Discord's reason says which check failed (as for 4004).
                     log::info!("gateway: Discord closed the connection: {code} {reason}");
                     if code == 4002 {
-                        // Discord couldn't take something RustCord sent: say what.
+                        // Discord couldn't take something Qucord sent: say what.
                         log::warn!("gateway: last payloads sent before the 4002:");
                         // (The payloads themselves stay out of the log file:
                         // they can hold a custom status or a search.)
@@ -973,7 +973,7 @@ where
     }
 }
 
-/// READY came in a form RustCord can't read with capabilities on: start a
+/// READY came in a form Qucord can't read with capabilities on: start a
 /// new session that asks for the classic one.
 fn classic_instead(st: &mut SessionState) -> SessionEnd {
     log::warn!("gateway: READY isn't in the form the capabilities ask for; starting over for the classic one");

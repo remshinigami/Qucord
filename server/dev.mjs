@@ -1,7 +1,7 @@
-// The registry on your own machine, for trying RustCord against it:
+// The registry on your own machine, for trying Qucord against it:
 //
 //   node server/dev.mjs            (http://127.0.0.1:8787, rows kept in memory)
-//   set RUSTCORD_REGISTRY_URL=http://127.0.0.1:8787   then start RustCord
+//   set QUCORD_REGISTRY_URL=http://127.0.0.1:8787   then start Qucord
 //
 // Rows are gone when it stops. PORT changes the port.
 
@@ -24,4 +24,4 @@ createServer(async (req, res) => {
   res.writeHead(response.status, Object.fromEntries(response.headers));
   res.end(await response.text());
   console.log(`${req.method} ${req.url} -> ${response.status} (${store.rows.size} rows)`);
-}).listen(port, "127.0.0.1", () => console.log(`RustCord registry (dev) on http://127.0.0.1:${port}`));
+}).listen(port, "127.0.0.1", () => console.log(`Qucord registry (dev) on http://127.0.0.1:${port}`));

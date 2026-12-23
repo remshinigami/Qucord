@@ -1,4 +1,4 @@
-//! Systems without media controls RustCord can read: nothing plays.
+//! Systems without media controls Qucord can read: nothing plays.
 
 use crate::{Cover, Notify};
 use std::sync::Arc;

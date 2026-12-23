@@ -8,7 +8,7 @@
 use opus2::{Channels, Decoder};
 use std::time::Duration;
 
-/// The rate RustCord decodes Opus at.
+/// The rate Qucord decodes Opus at.
 pub const OPUS_RATE: u32 = 48_000;
 
 /// Most samples per channel one Opus packet holds (120 ms).
@@ -41,7 +41,7 @@ pub struct OggOpus {
 }
 
 impl OggOpus {
-    /// None if `bytes` aren't an Ogg Opus file RustCord can play.
+    /// None if `bytes` aren't an Ogg Opus file Qucord can play.
     pub fn new(bytes: &[u8]) -> Option<Self> {
         // The identification header is alone on the first page. Looking for it first
         // spares reading through a file that is something else (Ogg Vorbis, MP3…).
