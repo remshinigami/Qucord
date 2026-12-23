@@ -10,7 +10,7 @@ use discord::model::{
 };
 use eframe::egui::{self, Pos2};
 use qucord::theme::Translation;
-use qucord::{DeleteAction, Qucord};
+use qucord::{DeleteAction, Qucord as QucordHost};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -221,7 +221,7 @@ pub struct Qucord {
     pub login: LoginState,
 
     pub store: Store,
-    pub qucord: Qucord,
+    pub qucord: QucordHost,
 
     pub theme: Theme,
     pub theme_css: String,
@@ -873,7 +873,7 @@ impl Qucord {
         crate::spellcheck::install(&cc.egui_ctx);
 
         let config_dir = crate::paths::config_dir();
-        let qucord = Qucord::load(config_dir.as_ref().map(|d| d.join("qucord.json")));
+        let qucord = QucordHost::load(config_dir.as_ref().map(|d| d.join("qucord.json")));
         let frequent = crate::features::load_frequent(config_dir.as_deref());
         let blocked_notice = !config_dir.as_ref().is_some_and(|d| d.join("blocked-notice-dismissed").exists());
         let expanded_folders = crate::features::load_open_folders(config_dir.as_deref());
