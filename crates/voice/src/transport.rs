@@ -1062,6 +1062,8 @@ pub(crate) async fn run(
     // played, a little late, instead of being skipped. Only a real stall starts over.
     tick.set_missed_tick_behavior(MissedTickBehavior::Burst);
     let mut health = crate::health::Reporter::default();
+    // Qucord diagnostics: per-speaker media counters, logged next to the health line.
+    let mut next_speaker_report = Instant::now() + Duration::from_secs(30);
     let mut signal_window = Instant::now();
     let mut signal_count = 0u16;
     let mut capture_pacer = crate::capture::CapturePacer::default();
@@ -1216,6 +1218,20 @@ pub(crate) async fn run(
                 // windows before this tick mixes.
                 pending.retry(now, &mut dave, &mut mixer);
                 health.tick(now.into());
+                if now >= next_speaker_report && !discovering {
+                    next_speaker_report = now + Duration::from_secs(30);
+                    let stats = mixer.take_stats();
+                    if !stats.is_empty() {
+                        let parts: Vec<String> = stats
+                            .iter()
+                            .map(|s| format!(
+                                "user {} (SSRC {}) {} in, {} decoded, {} decode failures, {} audible ticks",
+                                s.user, s.ssrc, s.pushed, s.decoded, s.decode_errors, s.audible_ticks
+                            ))
+                            .collect();
+                        log::info!("voice: speaker audio (30 s): {}", parts.join("; "));
+                    }
+                }
                 if deadline.is_some_and(|d| now >= d) {
                     return Err(negotiation_timeout(heartbeat_ms.is_some(), udp.is_some(), encryption.is_some(), &dave, resuming));
                 }

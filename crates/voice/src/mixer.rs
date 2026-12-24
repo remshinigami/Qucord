@@ -21,6 +21,21 @@ struct Speaker {
     /// for this binding; further ones are only counted.
     decode_failed: bool,
     oversize_logged: bool,
+    /// Qucord diagnostics: this report window's packets accepted into the reorder window,
+    /// decodes that succeeded, decodes that failed, ticks with non-zero decoded samples.
+    pushed: u32,
+    decoded: u32,
+    decode_errors: u32,
+    audible_ticks: u32,
+}
+/// One speaker's audio counters since the previous 30 s report.
+pub(crate) struct SpeakerStat {
+    pub user: u64,
+    pub ssrc: u32,
+    pub pushed: u32,
+    pub decoded: u32,
+    pub decode_errors: u32,
+    pub audible_ticks: u32,
 }
 #[derive(Default)]
 pub(crate) struct Mixer {
@@ -91,8 +106,35 @@ impl Mixer {
             activity: 0,
             decode_failed: false,
             oversize_logged: false,
+            pushed: 0,
+            decoded: 0,
+            decode_errors: 0,
+            audible_ticks: 0,
         });
         true
+    }
+    /// Qucord diagnostics: per-speaker counters for the 30 s report, then reset. Every
+    /// bound speaker is listed, including ones with `pushed == 0`: that says whether the
+    /// voice server sent any media for them at all.
+    pub fn take_stats(&mut self) -> Vec<SpeakerStat> {
+        self.speakers
+            .iter_mut()
+            .map(|s| {
+                let stat = SpeakerStat {
+                    user: s.user,
+                    ssrc: s.ssrc,
+                    pushed: s.pushed,
+                    decoded: s.decoded,
+                    decode_errors: s.decode_errors,
+                    audible_ticks: s.audible_ticks,
+                };
+                s.pushed = 0;
+                s.decoded = 0;
+                s.decode_errors = 0;
+                s.audible_ticks = 0;
+                stat
+            })
+            .collect()
     }
     pub fn remove(&mut self, user: u64) {
         let before = self.speakers.len();
@@ -122,6 +164,7 @@ impl Mixer {
                 }
                 return;
             }
+            speaker.pushed += 1;
             speaker.jitter.push(sequence, opus);
         }
     }
@@ -216,6 +259,7 @@ impl Mixer {
                                 // whose media would not decode never lit up, made no sound
                                 // and left no trace anywhere. Count it and name them once.
                                 crate::health::count(&crate::health::DECODE_FAILED);
+                                speaker.decode_errors += 1;
                                 if !speaker.decode_failed {
                                     speaker.decode_failed = true;
                                     log::warn!(
@@ -229,6 +273,9 @@ impl Mixer {
                     };
                     speaker.offset = 0;
                     speaker.length = length;
+                    if !opus.is_empty() {
+                        speaker.decoded += 1;
+                    }
                     heard |= !opus.is_empty() && opus != davey::OPUS_SILENCE_PACKET;
                 }
                 let count = (output.len() - filled).min(speaker.length - speaker.offset);
@@ -244,6 +291,9 @@ impl Mixer {
                 speaker.offset += count;
                 filled += count;
                 active |= count != 0;
+            }
+            if energy > 0.0 && energy.is_finite() {
+                speaker.audible_ticks += 1;
             }
             speaker.activity = crate::activity::hold(energy, speaker.activity);
         }
