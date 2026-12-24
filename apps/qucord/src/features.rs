@@ -803,6 +803,13 @@ pub struct LocalPrefs {
     pub window_blur: bool,
     /// Write the theme you pick to your Discord account too.
     pub sync_theme: bool,
+    /// Appearance → Custom Background: a local picture, GIF or video (at
+    /// most 10 MB) shown behind Qucord; None: off (see background.rs).
+    pub background_image: Option<String>,
+    /// How far the custom background is darkened under the UI, 0 (none) to 0.85.
+    pub background_dim: f32,
+    /// Whether an animated GIF or video background plays (off: its first frame).
+    pub background_animate: bool,
     /// A send button in the message box.
     pub send_button: bool,
     pub streamer_mode: bool,
@@ -994,6 +1001,9 @@ impl Default for LocalPrefs {
             window_transparency: 0.0,
             window_blur: true,
             sync_theme: true,
+            background_image: None,
+            background_dim: 0.45,
+            background_animate: true,
             send_button: false,
             streamer_mode: false,
             streamer_auto: true,

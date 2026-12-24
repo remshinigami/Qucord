@@ -16,6 +16,27 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+/// One SilentDelete flow (Vencord's SilentDelete plugin): post the
+/// placeholder with notifications suppressed, wait, delete the placeholder,
+/// then delete the original.
+pub struct SilentDeleteJob {
+    pub channel: Id,
+    pub original: Id,
+    pub spec: qucord::SilentDeleteSpec,
+    pub seq: u64,
+    pub stage: SilentDeleteStage,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SilentDeleteStage {
+    Post,
+    Posting,
+    WaitingReplacement(Id, Instant),
+    DeletingReplacement(Id),
+    WaitingOriginal(Instant),
+    DeletingOriginal,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Login,
@@ -264,6 +285,8 @@ pub struct Qucord {
     /// What a theme brings beyond its own file: its `@import`s, its
     /// wallpaper, and the themes folder's list.
     pub theme_extra: ThemeExtra,
+    /// Appearance → Custom Background (see background.rs).
+    pub background: crate::background::BgState,
     /// Settings → Qucord Plugins: its search and filter.
     pub plugin_search: crate::ui::plugin_search::PluginSearch,
 
@@ -562,6 +585,11 @@ pub struct Qucord {
     /// Answers to `api()` calls by tag, and the tags still in flight.
     pub api_results: HashMap<String, Result<Value, String>>,
     pub api_pending: HashSet<String>,
+    /// SilentDelete flows waiting; one runs at a time, paced by its settings.
+    pub silent_delete_queue: std::collections::VecDeque<SilentDeleteJob>,
+    silent_delete_next: u64,
+    /// "Silent Delete All" and "Download Chat" jobs (see chat_tools.rs).
+    pub chat_tools: crate::chat_tools::ChatTools,
     /// Tags asked for again with `api_refresh`: a failed answer leaves the
     /// one on screen.
     pub api_refreshing: HashSet<String>,
@@ -953,6 +981,7 @@ impl Qucord {
             theme_input: qucord.theme.source.clone().unwrap_or_default(),
             quick_css_input: qucord.theme.quick_css.clone(),
             theme_extra: ThemeExtra::default(),
+            background: Default::default(),
             plugin_search: Default::default(),
             qucord,
             current_guild: None,
@@ -1103,6 +1132,9 @@ impl Qucord {
             gif_trending: None,
             api_results: HashMap::new(),
             api_pending: HashSet::new(),
+            silent_delete_queue: std::collections::VecDeque::new(),
+            silent_delete_next: 0,
+            chat_tools: Default::default(),
             api_refreshing: HashSet::new(),
             profile_requested: HashSet::new(),
             member_changed: HashSet::new(),
@@ -4747,11 +4779,124 @@ impl Qucord {
         }
     }
 
+    /// Queue a SilentDelete flow; `silent_delete_tick` runs it.
+    pub fn queue_silent_delete(&mut self, channel: Id, original: Id, spec: qucord::SilentDeleteSpec) {
+        self.silent_delete_next += 1;
+        let seq = self.silent_delete_next;
+        self.silent_delete_queue.push_back(SilentDeleteJob { channel, original, spec, seq, stage: SilentDeleteStage::Post });
+    }
+
+    /// Advances the SilentDelete queue: one REST call per stage, paced by the
+    /// plugin's delays.
+    pub fn silent_delete_tick(&mut self) {
+        let Some(job) = self.silent_delete_queue.front() else { return };
+        let (seq, channel, original, spec, stage) = (job.seq, job.channel, job.original, job.spec.clone(), job.stage);
+        let tag_post = format!("sd{seq}:post");
+        let tag_rep = format!("sd{seq}:rep");
+        let tag_orig = format!("sd{seq}:orig");
+        let mut next: Option<SilentDeleteStage> = None;
+        let mut pop = false;
+        let mut report: Option<String> = None;
+        match stage {
+            SilentDeleteStage::Post => {
+                let body = serde_json::json!({
+                    "content": spec.replacement,
+                    "flags": if spec.suppress_notifications { qucord::plugins::SUPPRESS_NOTIFICATIONS } else { 0 },
+                    "mobile_network_type": "unknown",
+                    "nonce": original.to_string(),
+                    "tts": false,
+                });
+                self.api(&tag_post, reqwest::Method::POST, format!("/channels/{channel}/messages"), Some(body));
+                next = Some(SilentDeleteStage::Posting);
+            }
+            SilentDeleteStage::Posting => {
+                if let Some(result) = self.api_take(&tag_post) {
+                    match result {
+                        Ok(v) => match v.get("id").and_then(Value::as_str).and_then(|s| s.parse::<u64>().ok()) {
+                            Some(id) => {
+                                next = Some(SilentDeleteStage::WaitingReplacement(Id(id), Instant::now() + Duration::from_millis(spec.delete_delay_ms)));
+                            }
+                            None => {
+                                log::warn!("silent delete: replacement answer has no id: {v}");
+                                pop = true;
+                            }
+                        },
+                        Err(e) => {
+                            log::warn!("silent delete: couldn't post the replacement: {e}");
+                            report = Some(e);
+                            pop = true;
+                        }
+                    }
+                }
+            }
+            SilentDeleteStage::WaitingReplacement(rep, at) => {
+                let now = Instant::now();
+                if now >= at {
+                    self.api(&tag_rep, reqwest::Method::DELETE, format!("/channels/{channel}/messages/{rep}"), None);
+                    next = Some(SilentDeleteStage::DeletingReplacement(rep));
+                } else {
+                    self.ctx.request_repaint_after(at - now);
+                }
+            }
+            SilentDeleteStage::DeletingReplacement(rep) => {
+                if let Some(result) = self.api_take(&tag_rep) {
+                    if let Err(e) = result {
+                        log::warn!("silent delete: couldn't delete the replacement {rep}: {e}");
+                        if report.is_none() {
+                            report = Some(e);
+                        }
+                    }
+                    if spec.delete_original {
+                        next = Some(SilentDeleteStage::WaitingOriginal(Instant::now() + Duration::from_millis(100)));
+                    } else {
+                        pop = true;
+                    }
+                }
+            }
+            SilentDeleteStage::WaitingOriginal(at) => {
+                let now = Instant::now();
+                if now >= at {
+                    self.api(&tag_orig, reqwest::Method::DELETE, format!("/channels/{channel}/messages/{original}"), None);
+                    next = Some(SilentDeleteStage::DeletingOriginal);
+                } else {
+                    self.ctx.request_repaint_after(at - now);
+                }
+            }
+            SilentDeleteStage::DeletingOriginal => {
+                if let Some(result) = self.api_take(&tag_orig) {
+                    if let Err(e) = result {
+                        log::warn!("silent delete: couldn't delete the original {original}: {e}");
+                        if report.is_none() {
+                            report = Some(e);
+                        }
+                    }
+                    pop = true;
+                }
+            }
+        }
+        if pop {
+            self.silent_delete_queue.pop_front();
+        } else if let (Some(job), Some(stage)) = (self.silent_delete_queue.front_mut(), next) {
+            job.stage = stage;
+        }
+        if let Some(e) = report {
+            self.toast(crate::i18n::trf("Couldn't silently delete: {e}", &[("e", &e)]), true);
+        }
+    }
+
     /// Send an edit as it is (Qucord plugins still have their say).
     pub fn submit_edit(&mut self, mut e: EditState) {
         if !self.qucord.before_edit(e.channel, &mut e.text) {
             self.toast(crate::i18n::tr("A Qucord plugin blocked this edit."), false);
             return;
+        }
+        // SilentDelete: an edit with the content fully erased becomes a silent delete.
+        if let Some(old) = self.store.message(e.channel, e.msg).cloned() {
+            if let Some(spec) = self.qucord.silent_delete_on_edit(&old, &e.text) {
+                self.notify_plugin_failure();
+                self.queue_silent_delete(e.channel, e.msg, spec);
+                return;
+            }
         }
         self.notify_plugin_failure();
         // Shown at once (and logged, like Discord's echo of it would be);
@@ -4804,6 +4949,7 @@ impl Qucord {
         };
         match outcome {
             qucord::ActionOutcome::RemoveMessage => self.store.remove_message(channel, msg),
+            qucord::ActionOutcome::SilentDelete(spec) => self.queue_silent_delete(channel, msg, spec),
             qucord::ActionOutcome::OpenUrl(url) if url.starts_with("https://") => self.ctx.open_url(egui::OpenUrl::new_tab(url)),
             qucord::ActionOutcome::Translate { from, to, below } => {
                 if let Some(m) = self.store.message(channel, msg) {
@@ -5023,7 +5169,7 @@ impl Qucord {
         crate::ui::ui_theme::set_current(self.prefs.ui_theme);
         // (Over a theme's wallpaper the panels are see-through, as over the
         // see-through window's backdrop.)
-        self.theme.glass = self.see_through || self.theme_extra.wallpaper_texture.is_some();
+        self.theme.glass = self.see_through || self.theme_extra.wallpaper_texture.is_some() || self.custom_background_active();
         self.sync_glass();
         if self.see_through && self.own_transparency() {
             self.theme = self.theme.clone().over_anything();
@@ -6449,6 +6595,9 @@ impl eframe::App for Qucord {
         if self.screen == Screen::Main {
             self.track_navigation();
         }
+        // The custom background loads/decodes in the background (background.rs).
+        self.sync_custom_background(ctx);
+        let custom_bg = self.custom_background_active();
         // Under a Nitro client theme: the gradient behind everything (gaps
         // between panels show it, not the window's clear colour).
         // (Over the see-through window each panel lays its own share of the
@@ -6457,7 +6606,9 @@ impl eframe::App for Qucord {
             let t = self.theme.clone();
             crate::ui::paint_theme_surface(ctx, &ctx.layer_painter(egui::LayerId::background()), ctx.screen_rect(), 0.0, crate::ui::surface::FRAME, &t);
         }
-        if self.theme.glass {
+        if custom_bg {
+            self.paint_custom_background(ctx);
+        } else if self.theme.glass {
             match &self.theme_extra.wallpaper_texture {
                 Some(picture) => crate::ui::paint_wallpaper(ctx, picture),
                 None => crate::ui::ui_theme::dev_wallpaper(ctx),
@@ -6503,6 +6654,8 @@ impl eframe::App for Qucord {
         self.calls_tick();
         self.streams_tick();
         self.overlay_tick(ctx);
+        self.silent_delete_tick();
+        self.chat_tools_tick();
         // An AutoMod alert's "Remove Restrictions" finished.
         match self.api_take("automod_clear_raid") {
             // (The alert's notice goes; Discord doesn't toast it.)

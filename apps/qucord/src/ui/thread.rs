@@ -209,6 +209,10 @@ impl Qucord {
             }
         }
         rows.push(Row::Sep);
+        // Qucord's chat tools work on threads and forum posts too.
+        rows.push(item(Some(icon::DELETE), "Silent Delete All", ChannelAct::SilentDeleteAll));
+        rows.push(item(Some(icon::DOWNLOAD), "Download Chat", ChannelAct::DownloadChat));
+        rows.push(Row::Sep);
         rows.push(item(Some(icon::ID), "Copy Thread ID", ChannelAct::CopyId));
         rows
     }

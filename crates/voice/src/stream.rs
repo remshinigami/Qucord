@@ -272,9 +272,12 @@ pub(crate) fn decrypt_video(
     if !dave.contains(user) {
         return None;
     }
-    let Ok(data) = dave.session.decrypt(user, davey::MediaType::VIDEO, &received.data) else {
-        receivers.require_keyframe(user);
-        return None;
+    let data = match dave.decrypt_media(user, davey::MediaType::VIDEO, &received.data) {
+        crate::crypto::IncomingAudio::Decrypted(data) | crate::crypto::IncomingAudio::Plaintext(data) => data,
+        _ => {
+            receivers.require_keyframe(user);
+            return None;
+        }
     };
     let keyframe = crate::video_codec::is_keyframe(&data);
     if !receivers.accept(user, keyframe) && !allow_prediction_during_recovery {
@@ -945,8 +948,10 @@ pub(crate) async fn run_stream(
                     if !dave.contains(user) {
                         continue;
                     }
-                    let Ok(opus) = dave.session.decrypt(user, davey::MediaType::AUDIO, &rtp.payload) else {
-                        continue;
+                    let opus = match dave.decrypt_audio(user, &rtp.payload) {
+                        crate::crypto::IncomingAudio::Decrypted(opus)
+                        | crate::crypto::IncomingAudio::Plaintext(opus) => opus,
+                        _ => continue,
                     };
                     mixer.push(rtp.ssrc, rtp.sequence, rtp.timestamp, opus, &mut sync, Instant::now().into_std());
                     continue;

@@ -824,7 +824,7 @@ fn hover(ui: &Ui, id: Id, on: bool) -> f32 {
     if !motion::enabled() {
         return if on { 1.0 } else { 0.0 };
     }
-    ui.ctx().animate_bool_with_time_and_easing(id, on, 0.4, card_ease)
+    ui.ctx().animate_bool_with_time_and_easing(id, on, 0.16, card_ease)
 }
 
 fn layout(ui: &Ui, s: &str, font: FontId, color: Color32, wrap: f32, line_height: f32, max_rows: usize) -> std::sync::Arc<egui::Galley> {
@@ -1028,7 +1028,7 @@ fn carousel_ui(ui: &mut Ui, t: &Theme, left: f32, col: f32, top: f32, cards: &[C
     let page = ((col / FAV_STEP).floor().max(1.0)) * FAV_STEP;
     let mut target = carousel.offset.clamp(0.0, max);
     let id = Id::new(("nitro_subscriber_row", carousel.tab));
-    let shown = if motion::enabled() { ui.ctx().animate_value_with_time(id, target, 0.3) } else { target };
+    let shown = if motion::enabled() { ui.ctx().animate_value_with_time(id, target, 0.16) } else { target };
     let clip = Rect::from_min_max(pos2(left - 8.0, top - 8.0), pos2(left + col, top + CARD_H + 8.0)).intersect(ui.clip_rect());
     let mut row = ui.new_child(UiBuilder::new().max_rect(clip));
     row.set_clip_rect(clip);

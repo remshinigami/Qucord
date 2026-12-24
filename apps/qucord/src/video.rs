@@ -2228,6 +2228,36 @@ fn decode_mp4(_bytes: &[u8], _limits: (usize, usize, usize)) -> Result<Clip, Str
     Err("video decoding is only available on Windows".into())
 }
 
+/// A local file for the custom background (see background.rs): a still
+/// picture, GIF, animated WebP/APNG, or an MP4/WebM/MOV clip. Returns each
+/// frame scaled for a window-filling background and when it ends (ms). Moving
+/// pictures are capped at 854×480 and 40 frames so the background stays light
+/// in memory; stills keep up to 1600×900.
+pub fn local_background_frames(bytes: &[u8]) -> Result<(Vec<ColorImage>, Vec<u64>), String> {
+    let gif = bytes.starts_with(b"GIF8");
+    let png = bytes.starts_with(b"\x89PNG");
+    let webp = bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP";
+    let video = bytes.get(4..8) == Some(b"ftyp") || bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]);
+    let apng = png && bytes.windows(4).any(|w| w == b"acTL");
+    let animated = gif || webp || video || apng;
+    let (mw, mh, mf) = if animated { (854, 480, 40) } else { (1600, 900, 1) };
+    let clip = if gif {
+        decode_gif(bytes, (mw, mh, mf))?
+    } else if png {
+        decode_apng(bytes, (mw, mh, mf))?
+    } else if webp {
+        decode_webp(bytes, (mw, mh, mf))?
+    } else if video {
+        decode_mp4(bytes, (mw, mh, mf))?
+    } else {
+        let img = crate::net_images::decode_limited(bytes).map_err(|e| e.to_string())?.into_rgba8();
+        let (w, h) = (img.width() as usize, img.height() as usize);
+        Clip { frames: vec![Arc::new(scale_within(w, h, img.into_raw(), mw, mh))], packed: Frames::default(), ends_ms: vec![1000] }
+    };
+    let frames: Vec<ColorImage> = (0..clip.len()).map(|i| clip.image(i).as_ref().clone()).collect();
+    Ok((frames, clip.ends_ms))
+}
+
 /// GIF file → frames scaled to fit `limits` (see [`decode_limits`]), with
 /// their timing.
 fn decode_gif(bytes: &[u8], (max_w, max_h, max_frames): (usize, usize, usize)) -> Result<Clip, String> {

@@ -88,12 +88,26 @@ pub struct MessageAction {
     /// Also a button on the message's hover bar (Vencord's message popover
     /// buttons), drawn with this icon.
     pub hover_bar: Option<ActionIcon>,
+    /// Tint of the hover bar icon (and menu row), from the plugin's settings.
+    pub accent: Option<[u8; 3]>,
 }
 
 /// The icons a plugin's message action can have on the hover bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionIcon {
     Translate,
+    Trash,
+}
+
+/// What SilentDelete does to one message: post `replacement` (with
+/// notifications suppressed when asked), delete that replacement after
+/// `delete_delay_ms`, then delete the original when `delete_original` is set.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SilentDeleteSpec {
+    pub replacement: String,
+    pub delete_delay_ms: u64,
+    pub suppress_notifications: bool,
+    pub delete_original: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +120,8 @@ pub enum ActionOutcome {
     /// or the one it's in (`None`), into one or Qucord's language
     /// (`None`). It takes the text's place, or with `below` shows under it.
     Translate { from: Option<String>, to: Option<String>, below: bool },
+    /// Run the SilentDelete flow on this message (the client does the REST calls).
+    SilentDelete(SilentDeleteSpec),
 }
 
 /// A Qucord plugin. Every hook has a no-op default, so a plugin only
@@ -160,6 +176,12 @@ pub trait Plugin: Send {
 
     fn run_message_action(&mut self, _cx: &Cx, _action: &str, _msg: &mut Message) -> ActionOutcome {
         ActionOutcome::Nothing
+    }
+
+    /// An edit of `msg` to `new_content` is being submitted: return a silent
+    /// delete to run instead of the edit, or `None` to let the edit through.
+    fn silent_delete_on_edit(&mut self, _cx: &Cx, _msg: &Message, _new_content: &str) -> Option<SilentDeleteSpec> {
+        None
     }
 }
 
@@ -419,5 +441,17 @@ impl Qucord {
             Some(e) if e.enabled => e.guarded(me, ActionOutcome::Nothing, |p, cx| p.run_message_action(cx, action, msg)),
             _ => ActionOutcome::Nothing,
         }
+    }
+
+    /// An edit of `msg` to `new_content` is about to be sent: the first enabled
+    /// plugin that wants to silently delete the message instead says so here.
+    pub fn silent_delete_on_edit(&mut self, msg: &Message, new_content: &str) -> Option<SilentDeleteSpec> {
+        let me = self.me;
+        for e in self.entries.iter_mut().filter(|e| e.enabled) {
+            if let Some(spec) = e.guarded(me, None, |p, cx| p.silent_delete_on_edit(cx, msg, new_content)) {
+                return Some(spec);
+            }
+        }
+        None
     }
 }

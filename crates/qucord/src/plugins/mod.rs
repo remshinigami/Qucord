@@ -23,6 +23,7 @@ mod reverse_image_search;
 mod send_timestamps;
 pub mod server_details;
 mod show_hidden_channels;
+mod silent_delete;
 mod silent_message_toggle;
 mod silent_typing;
 pub mod spotify_controls;
@@ -58,6 +59,7 @@ pub use reverse_image_search::ReverseImageSearch;
 pub use send_timestamps::SendTimestamps;
 pub use server_details::ServerDetails;
 pub use show_hidden_channels::ShowHiddenChannels;
+pub use silent_delete::{SilentDelete, SUPPRESS_NOTIFICATIONS};
 pub use silent_message_toggle::SilentMessageToggle;
 pub use silent_typing::SilentTyping;
 pub use spotify_controls::SpotifyControls;
@@ -105,6 +107,7 @@ pub fn builtin() -> Vec<Box<dyn Plugin>> {
         Box::new(NoPendingCount),
         Box::new(BetterGifPicker),
         Box::new(ShowHiddenChannels),
+        Box::new(SilentDelete),
         Box::new(FakeNitro),
         Box::new(SpotifyControls),
         Box::new(CompressToFit),

@@ -458,7 +458,7 @@ impl Qucord {
         if super::REDUCED_MOTION.load(std::sync::atomic::Ordering::Relaxed) {
             return f32::from(u8::from(on));
         }
-        ui.ctx().animate_bool_with_time(egui::Id::new("call_controls_shown"), on, 0.2)
+        ui.ctx().animate_bool_with_time(egui::Id::new("call_controls_shown"), on, 0.12)
     }
 
     /// Streamer name, activity, viewer faces, quality badge and LIVE pill for a watched stream.
@@ -930,7 +930,8 @@ impl Qucord {
         let r = ui.interact(b, egui::Id::new("call_join"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         let h = hover_ease(ui, egui::Id::new("call_join_hover"), r.hovered());
         let down = r.is_pointer_button_down_on();
-        let fill = VOICE_GREEN.lerp_to_gamma(Color32::WHITE, 0.1 * h);
+        let orange = crate::style::ORANGE;
+        let fill = orange.lerp_to_gamma(Color32::WHITE, 0.1 * h);
         let fill = if down { fill.lerp_to_gamma(Color32::BLACK, 0.16) } else { fill };
         ui.painter().rect_filled(b, 10.0, fill);
         ui.painter().text(b.center(), Align2::CENTER_CENTER, crate::i18n::tr(if self.is_stage(channel) { "Join Stage" } else { "Join Voice" }), bold_font(15.0), Color32::WHITE);
@@ -994,12 +995,17 @@ impl Qucord {
         let camera = Rect::from_min_size(pos2(nub.right() + gap, cy - 20.0), vec2(btn, btn));
         let cam_on = self.camera.on.is_some();
         let connected = self.voice.as_ref().is_some_and(|v| v.connected);
+        let orange = crate::style::ORANGE;
+        // Qucord's orange accents: camera, screen share, soundboard and more
+        // carry a soft orange tint at rest that deepens on hover.
         let (fill, hover, tip) = if cam_on {
             (VOICE_GREEN, VOICE_GREEN.lerp_to_gamma(Color32::BLACK, 0.15), "Turn Off Camera")
         } else if self.camera.pending {
-            (overlay(0.2), overlay(0.2), "Starting your camera…")
+            (orange.gamma_multiply(0.35), orange.gamma_multiply(0.35), "Starting your camera…")
+        } else if connected {
+            (rgba(247, 76, 0, 30), rgba(247, 76, 0, 72), "Turn On Camera")
         } else {
-            (Color32::TRANSPARENT, overlay(0.16), if connected { "Turn On Camera" } else { "Turn On Camera (once you're connected)" })
+            (rgba(247, 76, 0, 14), rgba(247, 76, 0, 40), "Turn On Camera (once you're connected)")
         };
         let cr = square_button(ui, camera, egui::Id::new("call_camera"), fill, hover, crate::camera::CAMERA, if connected { Color32::WHITE } else { t.text_muted }, tip);
         if cr.clicked() && connected {
@@ -1018,7 +1024,7 @@ impl Qucord {
         let (fill, hover, tip) = if live {
             (crate::golive::LIVE_RED, crate::golive::LIVE_RED.lerp_to_gamma(Color32::BLACK, 0.15), "Stop Streaming")
         } else if staged.is_some() {
-            (overlay(0.2), overlay(0.24), "Stop Watching")
+            (orange, orange.lerp_to_gamma(Color32::BLACK, 0.15), "Stop Watching")
         } else {
             let tip = if can_share {
                 "Share Your Screen"
@@ -1027,7 +1033,11 @@ impl Qucord {
             } else {
                 "Share Your Screen (once you're connected)"
             };
-            (Color32::TRANSPARENT, overlay(0.16), tip)
+            if can_share {
+                (rgba(247, 76, 0, 30), rgba(247, 76, 0, 72), tip)
+            } else {
+                (rgba(247, 76, 0, 14), rgba(247, 76, 0, 40), tip)
+            }
         };
         let sr = square_button(ui, slot(0), egui::Id::new("call_share"), fill, hover, crate::golive::SCREEN, if can_share { Color32::WHITE } else { t.text_muted }, tip);
         if sr.clicked() {
@@ -1041,14 +1051,14 @@ impl Qucord {
         }
         let sb_open = self.soundboard_open();
         let sb = slot(1);
-        let br = square_button(ui, sb, egui::Id::new("call_soundboard"), if sb_open { overlay(0.2) } else { Color32::TRANSPARENT }, overlay(0.16), crate::ui::soundboard::SOUNDBOARD, Color32::WHITE, "Open Soundboard");
+        let br = square_button(ui, sb, egui::Id::new("call_soundboard"), if sb_open { rgba(247, 76, 0, 92) } else { rgba(247, 76, 0, 30) }, if sb_open { rgba(247, 76, 0, 120) } else { rgba(247, 76, 0, 72) }, crate::ui::soundboard::SOUNDBOARD, Color32::WHITE, "Open Soundboard");
         self.soundboard_anchor(sb);
         if br.clicked() {
             self.toggle_soundboard(sb);
         }
         let more = slot(2);
         let more_open = self.voice_menu_open(VoiceMenuKind::CallMore);
-        let mo = square_button(ui, more, egui::Id::new("call_more"), if more_open { overlay(0.2) } else { Color32::TRANSPARENT }, overlay(0.16), icon::MORE, Color32::WHITE, "More Options");
+        let mo = square_button(ui, more, egui::Id::new("call_more"), if more_open { rgba(247, 76, 0, 92) } else { rgba(247, 76, 0, 22) }, rgba(247, 76, 0, 68), icon::MORE, Color32::WHITE, "More Options");
         self.voice_menu_anchor(VoiceMenuKind::CallMore, more);
         if mo.clicked() {
             self.toggle_voice_menu(VoiceMenuKind::CallMore, more);

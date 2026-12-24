@@ -152,7 +152,7 @@ impl Plugin for Translate {
         if msg.content.trim().is_empty() {
             return Vec::new();
         }
-        vec![MessageAction { id: "translate", label: "Translate".into(), danger: false, hover_bar: Some(ActionIcon::Translate) }]
+        vec![MessageAction { id: "translate", label: "Translate".into(), danger: false, hover_bar: Some(ActionIcon::Translate), accent: None }]
     }
 
     fn run_message_action(&mut self, cx: &Cx, action: &str, msg: &mut Message) -> ActionOutcome {

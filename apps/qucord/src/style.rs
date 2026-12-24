@@ -407,6 +407,10 @@ pub const POPOUT_SHADOW: egui::epaint::Shadow = egui::epaint::Shadow { offset: e
 /// and the colour Discord's other brand shades were made for.
 const BRAND: Color32 = rgb(0x5865f2);
 
+/// Qucord's orange (the end of the brand gradient, the installer's colour):
+/// accents on call controls, soundboard and other highlights.
+pub const ORANGE: Color32 = rgb(0xf74c00);
+
 /// A colour's straight channels (the inverse of [`rgba`]).
 fn unmultiplied(c: Color32) -> [u8; 4] {
     let a = c.a();

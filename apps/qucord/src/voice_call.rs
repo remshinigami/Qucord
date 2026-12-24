@@ -147,6 +147,9 @@ pub struct VoiceSession {
     /// The call is running on the voice server.
     pub started: bool,
     pub connected: bool,
+    /// Media is end-to-end encrypted with DAVE; false when the channel isn't
+    /// running DAVE and the call uses transport encryption only.
+    pub encrypted: bool,
     /// Discord closed the call's socket (moved or disconnected by a moderator): the
     /// gateway says which.
     pub dropped: bool,
@@ -195,12 +198,11 @@ fn wait_for_voice_update(reason: &str) -> bool {
 }
 
 /// Disconnect reasons that come back identically on every attempt, so an automatic rejoin
-/// only costs time: the channel runs without DAVE end-to-end encryption (Qucord joins
-/// only encrypted calls), Discord refused the credentials, or the endpoint was unusable.
+/// only costs time: Discord refused the credentials, requires E2EE that could not be set
+/// up, or the endpoint was unusable. (A channel not running DAVE is not one of these:
+/// Qucord joins it with transport encryption only.)
 fn permanent_failure(reason: &str) -> bool {
-    reason.contains("encryption was not negotiated")
-        || reason.contains("encryption downgrade")
-        || reason.contains("Unsupported DAVE protocol version")
+    reason.contains("Unsupported DAVE protocol version")
         || reason.contains("(4004)")
         || reason.contains("(4001)")
         || reason.contains("(4002)")
@@ -215,11 +217,7 @@ fn permanent_failure(reason: &str) -> bool {
 
 /// A permanent failure, said the way a person reads it.
 fn explain_failure(reason: &str) -> String {
-    if reason.contains("encryption was not negotiated") || reason.contains("encryption downgrade") {
-        crate::i18n::tr("this channel isn't running end-to-end encryption (someone in it, often a bot, doesn't support it). Qucord only joins encrypted calls.").into()
-    } else {
-        reason.to_string()
-    }
+    reason.to_string()
 }
 
 /// "c-lhr09-6118dde8.discord.media:443" → "c-lhr09-6118dde8" (the name Discord shows).
@@ -1062,6 +1060,7 @@ impl Qucord {
                 server: None,
                 started: true,
                 connected: true,
+                encrypted: true,
                 dropped: false,
                 ping: Some(30),
                 speaking: HashSet::new(),
@@ -1360,6 +1359,7 @@ impl Qucord {
             server: None,
             started: false,
             connected: false,
+            encrypted: false,
             dropped: false,
             ping: None,
             speaking: HashSet::new(),
@@ -1830,6 +1830,12 @@ impl Qucord {
                     self.entrance_sound();
                 }
             }
+            voice::VoiceEvent::Encryption(dave) => {
+                if v.encrypted != dave {
+                    log::info!("voice: media is {}", if dave { "end-to-end encrypted (DAVE)" } else { "transport encryption only (channel not running DAVE)" });
+                }
+                v.encrypted = dave;
+            }
             voice::VoiceEvent::Speaking { user_id, speaking } => {
                 // (Talking in a call is using Discord, for being away.)
                 if speaking && self.store.me_id().is_some_and(|me| me.0 == user_id) {
@@ -2133,8 +2139,10 @@ impl Qucord {
                         let y = ui.cursor().top();
                         ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0_f32, t.border_subtle));
                         ui.add_space(8.0);
-                        let (glyph_color, title, sub) = if connected {
+                        let (glyph_color, title, sub) = if connected && v.encrypted {
                             (VOICE_GREEN, crate::i18n::tr("Secure Connection"), crate::i18n::tr("End-to-end encrypted (DAVE): only people in the call can hear it."))
+                        } else if connected {
+                            (VOICE_YELLOW, crate::i18n::tr("Transport Encryption"), crate::i18n::tr("Not end-to-end encrypted: this channel isn't running DAVE (someone in it, like a bot, doesn't support it)."))
                         } else {
                             (t.text_muted, crate::i18n::tr("Securing connection…"), crate::i18n::tr("Setting up end-to-end encryption (DAVE)."))
                         };
@@ -2301,13 +2309,14 @@ mod tests {
 
     #[test]
     fn only_deterministic_failures_skip_the_rejoin() {
-        assert!(permanent_failure("Required DAVE version 1 encryption was not negotiated"));
-        assert!(permanent_failure("Discord requested a voice encryption downgrade; call stopped"));
         assert!(permanent_failure("Discord voice authentication failed; the voice token is invalid (4004)"));
+        assert!(permanent_failure("Discord voice requires DAVE end-to-end encryption (4017)"));
+        // A channel without DAVE is joined in the clear (transport encryption only).
+        assert!(!permanent_failure("Required DAVE version 1 encryption was not negotiated"));
+        assert!(!permanent_failure("Discord requested a voice encryption downgrade; call stopped"));
         assert!(!permanent_failure("Voice connection timed out"));
         assert!(!permanent_failure("Discord voice session timed out; rejoin the call (4009)"));
         assert!(!permanent_failure("Discord voice connection closed; rejoin the call"));
-        assert!(explain_failure("Required DAVE version 1 encryption was not negotiated").contains("end-to-end"));
         assert_eq!(explain_failure("Voice UDP send failed"), "Voice UDP send failed");
     }
 

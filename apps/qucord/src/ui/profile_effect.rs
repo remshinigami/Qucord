@@ -13,7 +13,7 @@ use serde_json::Value;
 const INTRO_DELAY_MS: f64 = 500.0;
 /// How far the effect fades while the pointer is on the profile, and how fast.
 const HOVER_OPACITY: f32 = 0.35;
-const HOVER_FADE_S: f32 = 0.6;
+const HOVER_FADE_S: f32 = 0.16;
 /// `animationType`: a persistent effect leaves a still picture while it
 /// can't play; an intermittent one shows nothing then.
 const PERSISTENT: u64 = 1;

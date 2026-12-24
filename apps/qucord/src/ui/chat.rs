@@ -3814,15 +3814,23 @@ impl Qucord {
                 ui.painter().rect_filled(cell, 6.0, t.bg_hover);
             }
             // The icon grows to 110 % under the pointer, back to 100 % pressed.
-            let grow = ui.ctx().animate_bool_with_time_and_easing(key.with("grow"), r.hovered() && !r.is_pointer_button_down_on(), 0.4, egui::emath::easing::cubic_out);
+            let grow = ui.ctx().animate_bool_with_time_and_easing(key.with("grow"), r.hovered() && !r.is_pointer_button_down_on(), 0.12, egui::emath::easing::cubic_out);
             let size = 20.0 + 2.0 * grow;
             let glyph = |g: &str| {
                 let c = if r.hovered() { t.interactive_hover } else { t.interactive_normal };
                 ui.painter().text(cell.center(), Align2::CENTER_CENTER, g, icon_font(size), c);
             };
+            let accent_glyph = |g: &str, accent: Option<[u8; 3]>| {
+                let c = match accent {
+                    Some([red, green, blue]) => Color32::from_rgb(red, green, blue),
+                    None if r.hovered() => t.interactive_hover,
+                    None => t.interactive_normal,
+                };
+                ui.painter().text(cell.center(), Align2::CENTER_CENTER, g, icon_font(size), c);
+            };
             let (tip, action) = match tool {
                 Tool::Plugin(plugin, action) => {
-                    glyph(plugin_icon(action.hover_bar));
+                    accent_glyph(plugin_icon(action.hover_bar), action.accent);
                     (action.label.as_str(), UiAction::RunPlugin { channel: ch, msg: id, plugin: *plugin, action: action.id })
                 }
                 Tool::React(e) => {
@@ -4090,7 +4098,7 @@ impl Qucord {
         let (card, _) = ui.allocate_exact_size(vec2(width, 48.0), Sense::hover());
         // Discord's brand shades (--brand-NNN) in this theme's accent.
         let shade = |rgb: u32| t.brand_shade(Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8));
-        let lit = ui.ctx().animate_bool_with_time(egui::Id::new(("voice_lit", &a.url)), st.playing, 0.2);
+        let lit = ui.ctx().animate_bool_with_time(egui::Id::new(("voice_lit", &a.url)), st.playing, 0.12);
         ui.painter().rect(
             card,
             24.0,
@@ -8163,6 +8171,7 @@ fn filter_ime_enter(events: &mut Vec<egui::Event>, mut composing: bool) -> bool 
 fn plugin_icon(icon: Option<qucord::ActionIcon>) -> &'static str {
     match icon {
         Some(qucord::ActionIcon::Translate) => icon::LANGUAGE,
+        Some(qucord::ActionIcon::Trash) => icon::DELETE,
         None => icon::PLUGIN,
     }
 }

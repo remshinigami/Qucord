@@ -909,7 +909,12 @@ impl<'app> GlowWinitRunning<'app> {
                 .map_or(60.0, |mhz| mhz as f64 / 1000.0),
             hz => hz as f64,
         };
-        let interval = std::time::Duration::from_secs_f64(1.0 / hz.max(10.0));
+        // Qucord: hover eases, scroll smoothing and other UI animations do not need
+        // the panel's full refresh rate. On a 143 Hz screen pacing to the panel ran
+        // 2.4x as many whole-window frames (layout, tessellation, GL draw) for every
+        // touch, which is what made scrolling and hovering spike the CPU.
+        const MAX_FPS: f64 = 60.0;
+        let interval = std::time::Duration::from_secs_f64(1.0 / hz.clamp(10.0, MAX_FPS));
         self.display = Some((now, interval));
         interval
     }

@@ -733,7 +733,7 @@ fn card_frame(ui: &Ui, t: &Theme, base: Rect, id: egui::Id, active: bool, warnin
     let hit = Rect::from_min_max(base.min - vec2(0.0, 4.0), base.max);
     let resp = ui.interact(hit, id, Sense::click());
     let over = ui.rect_contains_pointer(hit);
-    let h = ui.ctx().animate_bool_with_time(id.with("hover"), over, 0.2);
+    let h = ui.ctx().animate_bool_with_time(id.with("hover"), over, 0.12);
     let r = base.translate(vec2(0.0, -4.0 * h));
     if h > 0.0 {
         let shadow = Shadow { offset: vec2(0.0, 12.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha((0.24 * h * 255.0) as u8) };

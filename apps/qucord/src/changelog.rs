@@ -11,6 +11,21 @@ pub struct Release {
 
 pub const RELEASES: &[Release] = &[
     Release {
+        version: "1.0.6",
+        notes: r#"### Added
+- New **SilentDelete** plugin (from Vencord's SilentDelete by Aurick and appleflyer): right-click one of your own messages → **Silent Delete** (or the trash button on its hover bar). Qucord replaces the message with a short placeholder and then deletes the replacement along with the original, so message loggers keep only the placeholder. Its settings let you change the placeholder text, delays, notification suppression, original deletion, delete-on-empty-edit and accent colour.
+- Right-click a text channel, thread or direct message → **Silent Delete All** deletes all of your own messages in that chat, two messages per second, using your SilentDelete settings. **Download Chat** in the same menu saves the whole conversation as a self-contained Discord-style HTML file with avatars, replies, attachments, embeds and formatting.
+- New **Custom Background** in Settings → Appearance: choose a local picture, GIF or video up to 10 MB to show behind Qucord, with a Dim slider and a switch to pause animations. Your colour theme's gradients stay on the chat, panels and popups so everything remains readable.
+
+### Changed
+- Much lower CPU and GPU use while scrolling or interacting with Qucord: drawing is capped at 60 FPS and hover animations finish in a fraction of the time, so touching the window or scrolling no longer causes usage spikes.
+- Settings → Appearance now shows the default themes as large live preview cards. Qucord's orange is used for more accents across the client: camera, screen share, soundboard and more-options buttons in calls, the soundboard panel, and the theme previews.
+
+### Fixed
+- Fixed people in some voice channels being completely inaudible (stuck at 0 even at full volume): Qucord now accepts unencrypted voice audio and plays it instead of stalling or dropping the frames.
+- Voice channels that don't use Discord's end-to-end voice encryption (DAVE) can now be joined instead of being refused: Qucord connects with transport encryption only and shows "Transport Encryption" in the voice panel while you're in such a channel."#,
+    },
+    Release {
         version: "1.0.5",
         notes: r#"### Changed
 - Much lower CPU use while a call shows video (cameras, streams, Go Live): when Qucord is behind another window, video frames are only converted, uploaded and redrawn a couple of times a second instead of every frame; full-rate video comes back as soon as Qucord is in front.

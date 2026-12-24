@@ -141,10 +141,15 @@ impl fmt::Debug for VoiceConfig {
 /// Events of one call, delivered from background threads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VoiceEvent {
-    /// Joined and end-to-end encrypted (DAVE); audio flows. Sent once per connection. When
+    /// Joined and secured; audio flows. Sent once per connection. When
     /// you are alone in the channel this comes as soon as the empty group is set up; audio
     /// starts flowing when somebody joins.
     Connected,
+    /// Whether the call's media is end-to-end encrypted with DAVE: `true` for
+    /// DAVE, `false` when the channel isn't running it (transport encryption
+    /// only, media unencrypted end to end, like Discord's clients join it).
+    /// Sent at connect and whenever the mode changes mid-call.
+    Encryption(bool),
     /// Someone (including you) started or stopped producing audible sound.
     Speaking { user_id: u64, speaking: bool },
     /// A user connected to the voice server (opcode 11), including those already present
@@ -465,14 +470,20 @@ fn forward(
     connected: &std::cell::Cell<bool>,
 ) {
     match status {
-        // Devices open (and capture may leave) only once DAVE secured the call, as in Serein.
-        Status::Ready | Status::WaitingForPeer => {
+        // Devices open (and capture may leave) only once the call is secured: DAVE
+        // ready, or transport encryption only when the channel isn't running DAVE.
+        Status::Ready | Status::Unencrypted | Status::WaitingForPeer => {
             shared.set_media_ready(true);
             if status == Status::WaitingForPeer {
                 events.emit(VoiceEvent::Progress("waiting for a peer"));
             }
             if !connected.replace(true) {
                 events.emit(VoiceEvent::Connected);
+            }
+            if status == Status::Ready {
+                events.emit(VoiceEvent::Encryption(true));
+            } else if status == Status::Unencrypted {
+                events.emit(VoiceEvent::Encryption(false));
             }
         }
         Status::Connecting | Status::Discovering | Status::Securing => {

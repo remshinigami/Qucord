@@ -78,6 +78,10 @@ pub enum ChannelAct {
     FavoritePlace(bool),
     /// In the Favorites server: Change Nickname.
     Nickname,
+    /// Silently delete all your messages in this text channel (two per second).
+    SilentDeleteAll,
+    /// Save the channel's whole history as a Discord-style HTML file.
+    DownloadChat,
 }
 
 /// Set while the channel menu was opened from the header's title.
@@ -204,6 +208,12 @@ impl Qucord {
         }
 
         let unfavorite = if favorite { vec![Row::Item { glyph: None, label: crate::i18n::tr("Remove from Favourites").into(), sub: None, act: ChannelAct::Unfavorite, danger: true, enabled: true }] } else { Vec::new() };
+        // Text-like channels: Qucord's chat tools.
+        let mut tools = Vec::new();
+        if !voice && !thread {
+            tools.push(item(Some(icon::DELETE), "Silent Delete All", ChannelAct::SilentDeleteAll));
+            tools.push(item(Some(icon::DOWNLOAD), "Download Chat", ChannelAct::DownloadChat));
+        }
         let copy = vec![item(Some(icon::ID), "Copy Channel ID", ChannelAct::CopyId)];
 
         // Opened in the Favorites server: Discord's Favorites rows instead of
@@ -213,7 +223,7 @@ impl Qucord {
             nav.extend(self.favorite_move_row(ch, ChannelAct::FavoriteMoveTo, ChannelAct::FavoritePlace));
             nav.push(item(None, "Change Nickname", ChannelAct::Nickname));
             let link = vec![item(None, "Copy Link", ChannelAct::CopyLink)];
-            return Some(join_groups([read, nav, link, voice_rows, notify, unfavorite, copy]));
+            return Some(join_groups([read, nav, link, voice_rows, notify, tools, unfavorite, copy]));
         }
 
         let move_to: Vec<Row<ChannelAct>> = self.move_to_row(c, guild).into_iter().collect();
@@ -229,7 +239,7 @@ impl Qucord {
             admin.push(Row::Item { glyph: None, label: "Delete Channel".into(), sub: None, act: ChannelAct::Delete, danger: true, enabled: true });
         }
 
-        Some(join_groups([read, favorites, actions, voice_rows, notify, move_to, admin, unfavorite, copy]))
+        Some(join_groups([read, favorites, actions, voice_rows, notify, tools, move_to, admin, unfavorite, copy]))
     }
 
     /// "Move to… ▸": Category ▸ (Uncategorized | each category you may move
@@ -494,6 +504,8 @@ impl Qucord {
             }
             ChannelAct::MoveTo(cat) => self.move_channel_to(ch, cat, false),
             ChannelAct::MovePlace(first) => self.move_channel_to(ch, parent, first),
+            ChannelAct::SilentDeleteAll => self.start_silent_delete_all(ch),
+            ChannelAct::DownloadChat => self.start_chat_export(ch),
         }
     }
 

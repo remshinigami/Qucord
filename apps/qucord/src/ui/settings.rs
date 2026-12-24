@@ -2460,21 +2460,14 @@ impl Qucord {
         }
         subheading(ui, t, "Default Themes");
         let mut pick = None;
+        let card_gap = 12.0;
+        let card_w = ((ui.available_width() - 3.0 * card_gap) / 4.0).clamp(120.0, 240.0).floor();
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            // Discord's order: Light, Ash, Dark, Onyx.
+            ui.spacing_mut().item_spacing.x = card_gap;
+            // Discord's order: Light, Ash, Dark, Onyx, shown large with a live preview of each.
             for key in ["light", "ash", "dark", "onyx"] {
-                let label = &crate::style::PRESETS.iter().find(|(k, _)| *k == key).map_or("Light", |(_, l)| *l);
-                let preview = crate::style::Theme::preset(key);
-                let (rect, resp) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::click());
-                let sel = current == key;
-                ui.painter().rect_filled(rect, 8.0, preview.bg_primary);
-                ui.painter().rect_stroke(rect, 8.0, Stroke::new(if sel { 2.0_f32 } else { 1.0_f32 }, if sel { t.accent } else if resp.hovered() { t.interactive_hover } else { overlay(0.24) }));
-                if sel {
-                    ui.painter().circle_filled(rect.right_top() + vec2(-2.0, 2.0), 9.0, t.accent);
-                    ui.painter().text(rect.right_top() + vec2(-2.0, 2.0), Align2::CENTER_CENTER, icon::CHECK, icon_font(10.0), Color32::WHITE);
-                }
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(crate::i18n::tr(label)).clicked() {
+                let label = crate::style::PRESETS.iter().find(|(k, _)| *k == key).map_or("Light", |(_, l)| *l);
+                if default_theme_card(ui, t, key, label, current == key, card_w).clicked() {
                     pick = Some(key.to_string());
                 }
             }
@@ -2541,6 +2534,83 @@ impl Qucord {
             self.prefs.theme_color = c;
             crate::features::save_prefs(self.config_dir.as_deref(), &self.prefs);
             self.apply_theme();
+        }
+        // Custom background: a local picture, GIF or video behind Qucord.
+        subheading(ui, t, "Custom Background");
+        note(ui, t, "A picture, GIF or video up to 10 MB behind Qucord. Your colour theme's gradients stay on the chat, panels and popups so everything remains readable.");
+        let bg_current = self.prefs.background_image.clone();
+        let bg_status: Option<(String, bool)> = match &self.background {
+            crate::background::BgState::Off => None,
+            crate::background::BgState::Loading { .. } => Some((crate::i18n::tr("Loading the background…").to_string(), false)),
+            crate::background::BgState::Ready { path, frames, .. } => {
+                let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                Some((crate::i18n::trf("Shown behind Qucord: {name} ({n} frame(s))", &[("name", &name), ("n", &frames.len().to_string())]), false))
+            }
+            crate::background::BgState::Failed { path, error } => {
+                let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                Some((crate::i18n::trf("Couldn't show {name}: {error}", &[("name", &name), ("error", error)]), true))
+            }
+        };
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            if primary_button(ui, t, if bg_current.is_some() { "Change Background" } else { "Choose Background" }).clicked() {
+                let picked = rfd::FileDialog::new()
+                    .set_title(crate::i18n::tr("Choose a Background"))
+                    .add_filter(crate::i18n::tr("Images and GIFs"), &["png", "jpg", "jpeg", "gif", "webp"])
+                    .add_filter(crate::i18n::tr("Videos"), &["mp4", "m4v", "mov", "webm"])
+                    .pick_file();
+                if let Some(path) = picked {
+                    match std::fs::metadata(&path) {
+                        Ok(m) if m.len() <= crate::background::MAX_BYTES => {
+                            self.prefs.background_image = Some(path.to_string_lossy().into_owned());
+                            self.save_prefs();
+                            ui.ctx().request_repaint();
+                        }
+                        Ok(m) => {
+                            let mb = format!("{:.1}", m.len() as f64 / (1024.0 * 1024.0));
+                            self.toast(crate::i18n::trf("That file is over 10 MB ({mb} MB). Pick a smaller one.", &[("mb", &mb)]), true);
+                        }
+                        Err(e) => self.toast(crate::i18n::trf("Couldn't read that file: {e}", &[("e", &e.to_string())]), true),
+                    }
+                }
+            }
+            if bg_current.is_some() {
+                ui.add_space(8.0);
+                if secondary_button(ui, t, "Remove Background").clicked() {
+                    self.prefs.background_image = None;
+                    self.save_prefs();
+                    ui.ctx().request_repaint();
+                }
+            }
+        });
+        if let Some((text, error)) = bg_status {
+            ui.add_space(6.0);
+            if error {
+                ui.add(egui::Label::new(RichText::new(text).size(14.0).color(t.danger)).wrap());
+            } else {
+                note(ui, t, &text);
+            }
+        }
+        if bg_current.is_some() {
+            ui.add_space(6.0);
+            let mut dim = (self.prefs.background_dim * 100.0).round();
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(crate::i18n::tr("Dim Background")).size(14.0).color(t.text_normal));
+                ui.add_space(12.0);
+                let r = ui.add(Slider::new(&mut dim, 0.0..=85.0).step_by(5.0).suffix("%"));
+                if r.changed() {
+                    self.prefs.background_dim = (dim / 100.0).clamp(0.0, 0.85);
+                    ui.ctx().request_repaint();
+                }
+                if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                    self.save_prefs();
+                }
+            });
+            if let Some(v) = toggle_row(ui, t, "Animate GIFs and videos", "Off: only the first frame of the background is shown.", self.prefs.background_animate) {
+                self.prefs.background_animate = v;
+                self.save_prefs();
+                ui.ctx().request_repaint();
+            }
         }
         ui.add_space(16.0);
         if let Some(v) = toggle_row(ui, t, "Sync theme across my devices", "A theme you pick here is saved to your Discord account, so your other Discord apps switch too.", self.prefs.sync_theme) {
@@ -3473,6 +3543,94 @@ impl Qucord {
             }
         }
     }
+}
+
+/// One of the Default Themes as a live preview card: a miniature Qucord window
+/// in that palette (server rail, chat with messages, input bar, orange
+/// accents), the name underneath, a ring and a check when picked.
+fn default_theme_card(ui: &mut Ui, t: &Theme, key: &str, label: &str, selected: bool, w: f32) -> egui::Response {
+    let preview = crate::style::Theme::preset(key);
+    let h = (w * 0.60).round();
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, h + 28.0), Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if !ui.is_rect_visible(rect) {
+        return resp;
+    }
+    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
+    let card = Rect::from_min_size(rect.min, vec2(w, h));
+    let p = ui.painter();
+    let orange = crate::style::ORANGE;
+    p.rect_filled(card, 8.0, preview.bg_secondary);
+    let rail_w = (w * 0.13).clamp(16.0, 30.0);
+    let chat = Rect::from_min_max(card.min + vec2(rail_w, 4.0), card.max - vec2(4.0, 4.0));
+    p.rect_filled(chat, 4.0, preview.bg_primary);
+    // Server rail: three servers, the active one marked in orange.
+    let cx = card.left() + rail_w * 0.5;
+    let dot = (rail_w * 0.27).clamp(4.0, 8.0);
+    for i in 0..3 {
+        let cy = card.top() + 14.0 + i as f32 * (dot * 2.0 + 6.0);
+        if cy + dot > card.bottom() - 6.0 {
+            break;
+        }
+        p.circle_filled(pos2(cx, cy), dot, if i == 0 { orange } else { preview.interactive_normal });
+    }
+    if w > 110.0 {
+        p.rect_filled(Rect::from_center_size(pos2(card.left() + 2.0, card.top() + 14.0), vec2(3.0, dot * 2.2)), 2.0, orange);
+    }
+    // Chat: avatar + name and message bars per row; the first message has an orange mention line.
+    let pad = (w * 0.06).clamp(6.0, 12.0);
+    let line_h = (h * 0.055).clamp(3.5, 6.0);
+    let av = (h * 0.14).clamp(7.0, 14.0);
+    let mut y = chat.top() + pad;
+    for i in 0..3 {
+        if y + av > chat.bottom() - pad * 2.0 - 4.0 {
+            break;
+        }
+        let ac = match i {
+            0 => orange,
+            1 => preview.text_link,
+            _ => preview.text_muted,
+        };
+        p.circle_filled(pos2(chat.left() + pad + av * 0.5, y + av * 0.5), av * 0.5, ac);
+        let tx = chat.left() + pad + av + 6.0;
+        let max_w = (chat.right() - pad - tx).max(8.0);
+        p.rect_filled(Rect::from_min_size(pos2(tx, y + av * 0.16), vec2(max_w * 0.32, line_h)), 2.0, preview.header_primary);
+        p.rect_filled(Rect::from_min_size(pos2(tx, y + av * 0.16 + line_h + 3.0), vec2(max_w * (0.64 + 0.08 * i as f32).min(0.94), line_h)), 2.0, preview.interactive_normal);
+        if i == 0 {
+            p.rect_filled(Rect::from_min_size(pos2(tx, y + av * 0.16 + line_h * 2.0 + 6.0), vec2(max_w * 0.46, line_h)), 2.0, orange);
+            y += av + line_h + 6.0;
+        } else {
+            y += av + 3.0;
+        }
+    }
+    // Input bar along the bottom, orange send dot.
+    let input_h = (h * 0.10).max(6.0);
+    let input = Rect::from_min_max(pos2(chat.left() + pad, chat.bottom() - pad - input_h), pos2(chat.right() - pad, chat.bottom() - pad));
+    p.rect_filled(input, 3.0, preview.bg_secondary_alt);
+    p.rect_filled(Rect::from_min_size(pos2(input.left() + 5.0, input.center().y - line_h * 0.4), vec2((input.width() * 0.38).max(4.0), line_h * 0.8)), 2.0, preview.text_muted);
+    p.circle_filled(pos2(input.right() - 7.0, input.center().y), (line_h * 0.8).clamp(2.0, 4.0), orange);
+    if hover > 0.0 && !selected {
+        p.rect_filled(card, 8.0, Color32::from_white_alpha((12.0 * hover) as u8));
+    }
+    let stroke = if selected {
+        Stroke::new(2.0_f32, t.accent)
+    } else {
+        Stroke::new(1.0_f32, overlay(0.24).lerp_to_gamma(t.interactive_hover, hover))
+    };
+    p.rect_stroke(card, 8.0, stroke);
+    if selected {
+        let c = card.right_top() + vec2(-2.0, 2.0);
+        p.circle_filled(c, 10.0, t.accent);
+        p.text(c, Align2::CENTER_CENTER, icon::CHECK, icon_font(11.0), Color32::WHITE);
+    }
+    p.text(
+        pos2(rect.center().x, card.bottom() + 14.0),
+        Align2::CENTER_CENTER,
+        crate::i18n::tr(label),
+        crate::style::medium(14.0),
+        if selected { t.header_primary } else { t.text_normal },
+    );
+    resp
 }
 
 /// While files are dragged over the window: the Themes page says it takes

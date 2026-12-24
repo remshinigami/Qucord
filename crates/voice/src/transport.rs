@@ -118,6 +118,9 @@ pub(crate) enum Status {
     WaitingForPeer,
     /// DAVE is ready; audio flows both ways.
     Ready,
+    /// The channel isn't running DAVE: joined with transport encryption only,
+    /// media unencrypted end to end; audio flows both ways.
+    Unencrypted,
     /// First decoded remote audio of this call.
     RemoteAudio,
     Speaking {
@@ -711,35 +714,45 @@ const PENDING_AUDIO_TTL: Duration = Duration::from_millis(600);
 /// speech spanning a member change, were silent until the next key transition.
 #[derive(Default)]
 struct PendingAudio {
-    packets: std::collections::VecDeque<(Instant, u64, u32, u16, Vec<u8>)>,
+    packets: std::collections::VecDeque<(Instant, u64, u32, u16, Vec<u8>, crate::crypto::DecryptFailure)>,
 }
 impl PendingAudio {
-    fn push(&mut self, now: Instant, user: u64, ssrc: u32, sequence: u16, payload: &[u8]) {
+    fn push(
+        &mut self,
+        now: Instant,
+        user: u64,
+        ssrc: u32,
+        sequence: u16,
+        payload: &[u8],
+        failure: crate::crypto::DecryptFailure,
+    ) {
         if payload == davey::OPUS_SILENCE_PACKET || payload.is_empty() {
             return;
         }
         self.expire(now);
         if self.packets.len() >= PENDING_AUDIO_MAX
-            || self.packets.iter().any(|(_, known, ssrc_known, seq, _)| {
+            || self.packets.iter().any(|(_, known, ssrc_known, seq, _, _)| {
                 *known == user && *ssrc_known == ssrc && *seq == sequence
             })
         {
             return;
         }
-        self.packets.push_back((now, user, ssrc, sequence, payload.to_vec()));
+        self.packets.push_back((now, user, ssrc, sequence, payload.to_vec(), failure));
     }
     /// A packet whose SSRC has not been announced yet (user 0): kept until the
     /// speaking or client-connect event names its speaker, within the same
     /// bounds as a packet waiting for its key.
     fn push_unknown(&mut self, now: Instant, ssrc: u32, sequence: u16, payload: &[u8]) {
-        self.push(now, 0, ssrc, sequence, payload);
+        self.push(now, 0, ssrc, sequence, payload, crate::crypto::DecryptFailure::NoKey);
     }
     fn expire(&mut self, now: Instant) {
         while let Some((at, ..)) = self.packets.front() {
             if now.saturating_duration_since(*at) <= PENDING_AUDIO_TTL {
                 break;
             }
-            self.packets.pop_front();
+            if let Some((_, _, _, _, _, why)) = self.packets.pop_front() {
+                crate::crypto::count_dropped(why);
+            }
         }
     }
     fn forget(&mut self, user: u64) {
@@ -752,24 +765,33 @@ impl PendingAudio {
     /// (until `PENDING_AUDIO_TTL`); the rest join their speaker's reorder window with
     /// their original sequence numbers.
     fn retry(&mut self, now: Instant, dave: &mut Dave, mixer: &mut crate::mixer::Mixer) {
+        use crate::crypto::IncomingAudio;
         self.expire(now);
         let mut remaining = std::collections::VecDeque::with_capacity(self.packets.len());
-        while let Some((at, user, ssrc, sequence, payload)) = self.packets.pop_front() {
+        while let Some((at, user, ssrc, sequence, payload, why)) = self.packets.pop_front() {
             // A packet that arrived before its speaker was announced finds them now.
             let user = if user != 0 {
                 user
             } else if let Some(found) = mixer.user(ssrc) {
                 found
             } else {
-                remaining.push_back((at, user, ssrc, sequence, payload));
+                remaining.push_back((at, user, ssrc, sequence, payload, why));
                 continue;
             };
-            match dave.session.decrypt(user, davey::MediaType::AUDIO, &payload) {
-                Ok(opus) => {
+            match dave.decrypt_audio(user, &payload) {
+                IncomingAudio::Decrypted(opus) => {
                     crate::health::count(&crate::health::RETRIED);
                     mixer.push(ssrc, sequence, opus);
                 }
-                Err(_) => remaining.push_back((at, user, ssrc, sequence, payload)),
+                IncomingAudio::Plaintext(opus) => {
+                    crate::health::count(&crate::health::PLAINTEXT);
+                    crate::health::count(&crate::health::RETRIED);
+                    mixer.push(ssrc, sequence, opus);
+                }
+                IncomingAudio::Pending(next) => {
+                    remaining.push_back((at, user, ssrc, sequence, payload, next));
+                }
+                IncomingAudio::Drop(next) => crate::crypto::count_dropped(next),
             }
         }
         self.packets = remaining;
@@ -818,12 +840,20 @@ fn receive_audio(
     if deafened {
         return None;
     }
-    match dave.session.decrypt(user, davey::MediaType::AUDIO, &rtp.payload) {
-        Ok(opus) => {
+    match dave.decrypt_audio(user, &rtp.payload) {
+        crate::crypto::IncomingAudio::Decrypted(opus) => {
             crate::health::count(&crate::health::PACKETS);
             mixer.push(rtp.ssrc, rtp.sequence, opus);
         }
-        Err(_) => pending.push(now, user, rtp.ssrc, rtp.sequence, &rtp.payload),
+        crate::crypto::IncomingAudio::Plaintext(opus) => {
+            crate::health::count(&crate::health::PACKETS);
+            crate::health::count(&crate::health::PLAINTEXT);
+            mixer.push(rtp.ssrc, rtp.sequence, opus);
+        }
+        crate::crypto::IncomingAudio::Pending(why) => {
+            pending.push(now, user, rtp.ssrc, rtp.sequence, &rtp.payload, why);
+        }
+        crate::crypto::IncomingAudio::Drop(why) => crate::crypto::count_dropped(why),
     }
     None
 }
@@ -920,8 +950,16 @@ pub(crate) async fn run(
     // Set when the signaling socket died or went silent; the next loop turn resumes it.
     let mut reconnect: Option<&'static str> = None;
     let mut deadline = Some(Instant::now() + Duration::from_secs(90));
-    let mut ready_announced = false;
+    // Some(true): connected with DAVE announced. Some(false): connected with
+    // transport encryption only. None: not connected.
+    let mut ready_announced: Option<bool> = None;
     let mut waiting_announced = false;
+    // DAVE is in use for this call (negotiated in the Session Description or
+    // upgraded mid-call). Off: transport encryption only, media unencrypted
+    // end to end, like Discord's own clients in calls without DAVE.
+    let mut dave_active = false;
+    // A Prepare Transition downgrading to protocol 0, awaiting its Execute.
+    let mut downgrade_pending: Option<u16> = None;
     let mut resuming = false;
     let mut resume_attempts = 0u8;
     let mut heard = false;
@@ -962,7 +1000,7 @@ pub(crate) async fn run(
             resume_attempts += 1;
             resuming = true;
             path.until = None;
-            ready_announced = false;
+            ready_announced = None;
             waiting_announced = false;
             capture_reset = true;
             emit(Status::Securing);
@@ -1136,10 +1174,11 @@ pub(crate) async fn run(
                 if secured_at.is_some_and(|at| now >= at + PEER_GRACE) && !discovering && !resuming && dave.should_wait_for_peer() {
                     dave.enter_sole_member_waiting()?;
                 }
-                let enabled = dave.ready && encryption.is_some() && !discovering && !resuming;
+                let enabled = (dave.ready || !dave_active) && encryption.is_some() && !discovering && !resuming;
                 let waiting = dave.waiting && encryption.is_some() && !discovering && !resuming;
-                if (!enabled && ready_announced) || (!waiting && waiting_announced) {
-                    ready_announced = false;
+                let ready_now = enabled.then_some(dave_active);
+                if (ready_now.is_none() && ready_announced.is_some()) || (!waiting && waiting_announced) {
+                    ready_announced = None;
                     waiting_announced = false;
                     emit(Status::Securing);
                 }
@@ -1151,10 +1190,10 @@ pub(crate) async fn run(
                 if !waiting {
                     waiting_announced = false;
                 }
-                if enabled && !ready_announced {
+                if let Some(dave) = ready_now && ready_announced != Some(dave) {
                     deadline = None;
-                    ready_announced = true;
-                    emit(Status::Ready);
+                    ready_announced = Some(dave);
+                    emit(if dave { Status::Ready } else { Status::Unencrypted });
                 }
                 // ---- other people's cameras ----
                 if enabled != cameras_enabled {
@@ -1250,7 +1289,7 @@ pub(crate) async fn run(
                         json_send(&mut ws, json!({"op":12,"d":{"audio_ssrc":ssrc,"video_ssrc":0,"rtx_ssrc":0,"streams":[]}})).await?;
                     }
                 }
-                let video_secure = enabled && video_ssrc != 0 && dave.session.is_ready() && !dave.transitioning();
+                let video_secure = enabled && dave_active && video_ssrc != 0 && dave.session.is_ready() && !dave.transitioning();
                 if let Some(source) = &mut video {
                     if video_secure && let Some(target) = rate.tick(now) {
                         source.bitrate.store(target, Atomic::Release);
@@ -1334,7 +1373,11 @@ pub(crate) async fn run(
                             }
                             soft_clip.apply(&mut stereo);
                             let length = encoder.encode_float(&stereo, &mut encoded).map_err(|_| "Opus encoding failed")?;
-                            dave.session.encrypt_opus(&encoded[..length]).map_err(|_| "DAVE audio encryption failed")?.into_owned()
+                            if dave_active {
+                                dave.session.encrypt_opus(&encoded[..length]).map_err(|_| "DAVE audio encryption failed")?.into_owned()
+                            } else {
+                                encoded[..length].to_vec()
+                            }
                         }
                         _ => {
                             silence -= 1;
@@ -1526,9 +1569,10 @@ pub(crate) async fn run(
                                 if encryption.is_some() || udp.is_none() || discovering {
                                     return Err("Unexpected voice session description");
                                 }
-                                if data["mode"].as_str() != Some(MODE) || data["dave_protocol_version"].as_u64() != Some(1) {
-                                    return Err("Required DAVE version 1 encryption was not negotiated");
+                                if data["mode"].as_str() != Some(MODE) {
+                                    return Err("Required voice transport encryption is unavailable");
                                 }
+                                let dave_version = data["dave_protocol_version"].as_u64();
                                 let values = data["secret_key"].take();
                                 let values = values.as_array().ok_or("Missing voice transport key")?;
                                 if values.len() != 32 {
@@ -1542,7 +1586,15 @@ pub(crate) async fn run(
                                 secured_at = Some(Instant::now());
                                 // Register the audio SSRC without sending media.
                                 json_send(&mut ws, speaking(false, ssrc)).await?;
-                                send(&mut ws, Message::Binary(dave.key_package()?.into())).await?;
+                                if dave_version == Some(1) {
+                                    dave_active = true;
+                                    send(&mut ws, Message::Binary(dave.key_package()?.into())).await?;
+                                } else {
+                                    // The channel isn't running DAVE (a bot, a stage audience
+                                    // without E2EE, or a new call still at protocol 0): join
+                                    // with transport encryption only instead of refusing.
+                                    log::info!("voice: DAVE not negotiated (protocol version {dave_version:?}); joining with transport encryption only");
+                                }
                                 emit(Status::Securing);
                             }
                             // Speaking: maps another user's SSRC.
@@ -1566,7 +1618,7 @@ pub(crate) async fn run(
                                 }
                                 let ids = ids.iter().map(|v| v.as_str().and_then(|v| v.parse::<u64>().ok()).filter(|v| *v != 0).ok_or("Malformed voice participant")).collect::<Result<Vec<_>, _>>()?;
                                 let was_ready = dave.ready;
-                                if dave.connect(&ids)? {
+                                if dave.connect(&ids)? && dave_active {
                                     if was_ready {
                                         dave.ready = true;
                                     } else {
@@ -1596,14 +1648,14 @@ pub(crate) async fn run(
                                 }
                                 let was_group_member = dave.is_group_member(user);
                                 let was_ready = dave.ready;
-                                if dave.disconnect(user)? {
+                                if dave.disconnect(user)? && dave_active {
                                     if dave.alone() {
                                         capture_reset = true;
                                         mixer.clear();
                                         dave.enter_sole_member_waiting()?;
                                         deadline = None;
                                         waiting_announced = true;
-                                        ready_announced = false;
+                                        ready_announced = None;
                                         emit(Status::WaitingForPeer);
                                     } else if was_ready {
                                         // The remaining members still share the current epoch until the removal commit.
@@ -1618,37 +1670,60 @@ pub(crate) async fn run(
                             }
                             // DAVE Prepare Transition
                             21 => {
-                                if number(data, "protocol_version")? != 1 {
-                                    return Err("Discord requested a voice encryption downgrade; call stopped");
-                                }
-                                capture_reset = true;
+                                let version = number(data, "protocol_version")?;
                                 let id = transition(data)?;
-                                dave.prepare_protocol(id);
-                                if id == 0 {
-                                    if dave.session.is_ready() {
-                                        dave.execute(0)?;
-                                    } else if dave.alone() {
-                                        dave.enter_sole_member_waiting()?;
-                                        deadline = None;
-                                        waiting_announced = true;
-                                        ready_announced = false;
-                                        emit(Status::WaitingForPeer);
+                                capture_reset = true;
+                                if version == 0 {
+                                    // Moving to transport encryption only (someone without DAVE
+                                    // joined, such as a bot): keep talking, media in the clear.
+                                    log::info!("voice: DAVE downgraded to protocol 0 (transition {id}); continuing without end-to-end encryption");
+                                    dave_active = false;
+                                    dave.ready = false;
+                                    dave.waiting = false;
+                                    dave.pending = None;
+                                    dave.pending_protocol = None;
+                                    downgrade_pending = Some(id);
+                                    json_send(&mut ws, ready_for_transition(id)).await?;
+                                } else if version == 1 {
+                                    dave.prepare_protocol(id);
+                                    if id == 0 {
+                                        if dave.session.is_ready() {
+                                            dave.execute(0)?;
+                                        } else if dave.alone() {
+                                            dave.enter_sole_member_waiting()?;
+                                            deadline = None;
+                                            waiting_announced = true;
+                                            ready_announced = None;
+                                            emit(Status::WaitingForPeer);
+                                        } else {
+                                            dave.pending_protocol = None;
+                                            dave.ready = false;
+                                        }
                                     } else {
-                                        dave.pending_protocol = None;
-                                        dave.ready = false;
+                                        json_send(&mut ws, ready_for_transition(id)).await?;
                                     }
                                 } else {
-                                    json_send(&mut ws, ready_for_transition(id)).await?;
+                                    return Err("Discord requested a voice encryption downgrade; call stopped");
                                 }
                             }
                             // DAVE Execute Transition
-                            22 => dave.execute(transition(data)?)?,
+                            22 => {
+                                let id = transition(data)?;
+                                if downgrade_pending == Some(id) {
+                                    downgrade_pending = None;
+                                } else if dave.pending == Some(id) || dave.pending_protocol == Some(id) {
+                                    dave.execute(id)?;
+                                } else {
+                                    return Err("Unexpected DAVE encryption transition");
+                                }
+                            }
                             // DAVE Prepare Epoch
                             24 => {
-                                if number(data, "protocol_version")? != 1 {
-                                    return Err("Unsupported DAVE protocol version; call stopped");
-                                }
-                                if number(data, "epoch")? == 1 {
+                                let version = number(data, "protocol_version")?;
+                                if version != 1 {
+                                    log::info!("voice: ignoring DAVE prepare epoch with protocol version {version}");
+                                } else if number(data, "epoch")? == 1 {
+                                    dave_active = true;
                                     capture_reset = true;
                                     dave.reinitialize()?;
                                     deadline = Some(Instant::now() + Duration::from_secs(30));
@@ -1733,7 +1808,7 @@ pub(crate) async fn run(
                             }
                             // Announce commit transition / welcome
                             29 | 30 => {
-                                ready_announced = false;
+                                ready_announced = None;
                                 waiting_announced = false;
                                 match dave.group_changed(opcode, data) {
                                     Ok(id) => {
@@ -1794,8 +1869,11 @@ mod tests {
         let mut dave = Dave::new(1, Some(2), 3).unwrap();
         let mut mixer = crate::mixer::Mixer::default();
         assert!(mixer.announce(2, 42));
+        // A well-formed DAVE frame (magic marker, size, nonce) with no key here yet.
+        let encrypted = [0u8, 0, 0, 0, 0, 0, 0, 0, 0, 12, 0xFA, 0xFA];
+        assert!(crate::crypto::dave_frame(&encrypted));
         for sequence in 0..200u16 {
-            pending.push(now, 2, 42, sequence, b"encrypted");
+            pending.push(now, 2, 42, sequence, &encrypted, crate::crypto::DecryptFailure::NoKey);
         }
         assert_eq!(pending.packets.len(), PENDING_AUDIO_MAX);
         // Without a key the packets stay queued until the retry window ends...
@@ -1804,17 +1882,17 @@ mod tests {
         pending.retry(now + PENDING_AUDIO_TTL + Duration::from_millis(1), &mut dave, &mut mixer);
         assert!(pending.packets.is_empty());
         // A packet whose SSRC isn't announced yet waits too, then finds its speaker.
-        pending.push_unknown(now, 77, 5, b"early");
+        pending.push_unknown(now, 77, 5, &encrypted);
         pending.retry(now, &mut dave, &mut mixer);
-        assert!(pending.packets.iter().any(|(_, user, ssrc, seq, _)| *user == 0 && *ssrc == 77 && *seq == 5));
+        assert!(pending.packets.iter().any(|(_, user, ssrc, seq, _, _)| *user == 0 && *ssrc == 77 && *seq == 5));
         assert!(mixer.announce(2, 77));
         pending.retry(now, &mut dave, &mut mixer);
-        assert!(pending.packets.iter().any(|(_, user, ssrc, seq, _)| *user == 2 && *ssrc == 77 && *seq == 5));
+        assert!(pending.packets.iter().any(|(_, user, ssrc, seq, _, _)| *user == 2 && *ssrc == 77 && *seq == 5));
         pending.clear();
         // ...silence frames are not worth queueing, and a leaving speaker is forgotten.
-        pending.push(now, 2, 42, 1, &davey::OPUS_SILENCE_PACKET);
+        pending.push(now, 2, 42, 1, &davey::OPUS_SILENCE_PACKET, crate::crypto::DecryptFailure::NoKey);
         assert!(pending.packets.is_empty());
-        pending.push(now, 2, 42, 2, b"x");
+        pending.push(now, 2, 42, 2, b"x", crate::crypto::DecryptFailure::NoKey);
         pending.forget(2);
         assert!(pending.packets.is_empty());
     }

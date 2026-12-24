@@ -27,6 +27,9 @@ const DM_FAV_UNCATEGORISED: u8 = 45;
 const DM_FAV_ADD_TO: u8 = 50;
 const DM_FAV_MOVE: u8 = 150;
 const DM_FAV_SLOTS: usize = 90;
+/// Qucord's chat tools in a DM or group DM.
+const DM_SILENT_DELETE_ALL: u8 = 240;
+const DM_DOWNLOAD_CHAT: u8 = 241;
 
 /// Discord's permission to set a voice channel's status.
 const SET_VOICE_CHANNEL_STATUS: u64 = 1 << 48;
@@ -3103,6 +3106,9 @@ impl Qucord {
             rows.push(row(None, "Remove from Favourites", true, true, DM_FAV_REMOVE));
         }
         rows.push(Row::Sep);
+        rows.push(row(Some(icon::DELETE), "Silent Delete All", true, true, DM_SILENT_DELETE_ALL));
+        rows.push(row(Some(icon::DOWNLOAD), "Download Chat", false, true, DM_DOWNLOAD_CHAT));
+        rows.push(Row::Sep);
         rows.push(row(Some(icon::ID), "Copy Channel ID", false, true, 5));
         let mut pick: Option<u8> = None;
         let mut rects = Vec::new();
@@ -3172,6 +3178,8 @@ impl Qucord {
                 self.close_dm_channel(id, was_open);
             }
             Some(5) => ctx.copy_text(id.to_string()),
+            Some(DM_SILENT_DELETE_ALL) => self.start_silent_delete_all(id),
+            Some(DM_DOWNLOAD_CHAT) => self.start_chat_export(id),
             Some(DM_UNMUTE) => self.mute_channel(id, None),
             Some(DM_FAV_ADD) => self.add_to_favorites(&[id], discord::settings_proto::FavoriteTarget::Top),
             Some(DM_FAV_REMOVE) => self.remove_from_favorites(id),

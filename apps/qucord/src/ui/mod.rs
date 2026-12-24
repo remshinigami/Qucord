@@ -444,7 +444,7 @@ impl Qucord {
                 // that diagnostic, not a fault. `sidebarAnim` turns the slide
                 // off for anyone who wants a quiet console.
                 let width = if anim {
-                    ctx.animate_value_with_time(egui::Id::new("better_folders_width"), target, 0.16)
+                    ctx.animate_value_with_time(egui::Id::new("better_folders_width"), target, 0.12)
                 } else {
                     target
                 };

@@ -691,7 +691,7 @@ impl Qucord {
                     let field = bar.with_max_x(bar.right() - 40.0);
                     let id = egui::Id::new("soundboard_search");
                     let focused = ui.memory(|m| m.has_focus(id));
-                    ui.painter().rect(field, 8.0, t.bg_tertiary, Stroke::new(1.0_f32, if focused { t.accent } else { t.border_subtle }));
+                    ui.painter().rect(field, 8.0, t.bg_tertiary, Stroke::new(1.0_f32, if focused { crate::style::ORANGE } else { t.border_subtle }));
                     ui.painter().text(pos2(field.left() + 16.0, field.center().y), Align2::CENTER_CENTER, icon::SEARCH, icon_font(14.0), t.text_muted);
                     let edit = Rect::from_min_max(pos2(field.left() + 30.0, field.top()), pos2(field.right() - 8.0, field.bottom()));
                     let mut eui = ui.new_child(egui::UiBuilder::new().max_rect(edit).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -761,7 +761,7 @@ impl Qucord {
                                 egui::Image::new(url).rounding(5.0).paint_at(ui, r);
                                 x += 24.0;
                             } else if let Some(g) = glyph {
-                                ui.painter().text(pos2(x + 8.0, h.center().y), Align2::CENTER_CENTER, g, icon_font(14.0), t.text_muted);
+                                ui.painter().text(pos2(x + 8.0, h.center().y), Align2::CENTER_CENTER, g, icon_font(14.0), crate::style::ORANGE);
                                 x += 22.0;
                             }
                             let clip = ui.painter_at(h);
@@ -779,7 +779,7 @@ impl Qucord {
                                     // Hover by position: the preview button on top would otherwise take the
                                     // tile's hover away, hide itself, and let the click play the sound.
                                     let over = ui.rect_contains_pointer(r);
-                                    let fill = if over && ok { overlay(0.24) } else { overlay(0.12) };
+                                    let fill = if over && ok { crate::style::rgba(247, 76, 0, 70) } else { crate::style::rgba(247, 76, 0, 22) };
                                     ui.painter().rect_filled(r, 8.0, fill);
                                     let fg = if ok { t.header_primary } else { t.text_muted };
                                     let mut x = r.left() + 10.0;
@@ -809,7 +809,7 @@ impl Qucord {
                                     if preview_w > 0.0 {
                                         let pr = Rect::from_center_size(pos2(r.right() - 16.0, r.center().y), vec2(22.0, 22.0));
                                         let p = ui.interact(pr, egui::Id::new(("sound_preview", s.id.0, title)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-                                        ui.painter().text(pr.center(), Align2::CENTER_CENTER, icon::AUDIO, icon_font(13.0), if p.hovered() { t.header_primary } else { t.interactive_normal });
+                                        ui.painter().text(pr.center(), Align2::CENTER_CENTER, icon::AUDIO, icon_font(13.0), if p.hovered() { crate::style::ORANGE } else { t.interactive_normal });
                                         if p.on_hover_text(crate::i18n::tr("Preview")).clicked() {
                                             preview = Some((*s).clone());
                                             previewed = true;
@@ -944,11 +944,13 @@ fn sound_pill(ui: &Ui, t: &Theme, row: Rect, s: &Sound) {
     clip.galley(pos2(left.x + 20.0, pill.center().y - g.size().y / 2.0), g, t.text_normal);
 }
 
-/// The soundboard button's colour in the panels.
-pub fn button_fill(open: bool, hovered: bool, t: &Theme) -> Color32 {
-    if open || hovered {
-        overlay(0.2)
+/// The soundboard button's colour in the panels (Qucord's orange tint).
+pub fn button_fill(open: bool, hovered: bool, _t: &Theme) -> Color32 {
+    if open {
+        crate::style::rgba(247, 76, 0, 96)
+    } else if hovered {
+        crate::style::rgba(247, 76, 0, 64)
     } else {
-        t.bg_tertiary.gamma_multiply(0.6)
+        crate::style::rgba(247, 76, 0, 24)
     }
 }

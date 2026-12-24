@@ -36,6 +36,13 @@ counters! {
     FEC_REBUILT: "lost packets decoded with FEC",
     // Packets that arrived before their DAVE key and were decrypted once it came.
     RETRIED: "packets decrypted after buffering",
+    // Media that arrived unencrypted (sender outside the DAVE group, or before the
+    // call was secured) and was played through instead of rejected.
+    PLAINTEXT: "unencrypted media played through",
+    // Media that stayed undecryptable past the retry window and was dropped.
+    DROPPED_NO_KEY: "media dropped (sender outside DAVE group)",
+    DROPPED_BAD_KEY: "media dropped (no matching DAVE key)",
+    DROPPED_PLAINTEXT: "media dropped (unencrypted after grace window)",
     // Scheduling: the 20 ms media tick woke late and caught up, or stalled outright.
     LATE_TICKS: "late ticks",
     CATCH_UP_TICKS: "catch-up ticks",
