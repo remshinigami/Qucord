@@ -7,7 +7,7 @@ members = ["crates/discord", "crates/nowplaying", "crates/nowplaying-mac-helper"
 default-members = ["crates/discord", "crates/nowplaying", "crates/qucord", "crates/voice", "apps/qucord"]
 
 [workspace.package]
-version = "1.0.7"
+version = "1.0.8"
 edition = "2021"
 license = "PolyForm-Noncommercial-1.0.0"
 # The oldest Rust that builds Qucord (wreq, the API connection in crates/discord).

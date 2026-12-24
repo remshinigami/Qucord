@@ -25,6 +25,24 @@ pub struct SilentDeleteJob {
     pub spec: qucord::SilentDeleteSpec,
     pub seq: u64,
     pub stage: SilentDeleteStage,
+    /// Failed deletes of this job (doubles the retry delay).
+    attempts: u32,
+    /// Already told the user about this job's failure (retries stay quiet).
+    reported: bool,
+}
+
+/// Minimum gap between replacement posts in one channel: Discord allows 5 messages per
+/// 5 seconds, so just over a second apart stays under the limit without 429s.
+const SILENT_POST_GAP: Duration = Duration::from_millis(1_100);
+
+/// Wait before retrying a failed delete: 300 ms doubling per attempt, capped at 5 s.
+fn silent_retry_delay(attempts: u32) -> Duration {
+    Duration::from_millis(300u64.saturating_mul(1u64 << attempts.min(4)).min(5_000))
+}
+
+/// Discord's 404 Unknown Message (code 10008): the target is already gone.
+fn silent_delete_gone(error: &str) -> bool {
+    error.contains("Unknown Message") || error.contains("10008")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -585,9 +603,12 @@ pub struct Qucord {
     /// Answers to `api()` calls by tag, and the tags still in flight.
     pub api_results: HashMap<String, Result<Value, String>>,
     pub api_pending: HashSet<String>,
-    /// SilentDelete flows waiting; one runs at a time, paced by its settings.
+    /// SilentDelete flows waiting or in flight; pipelined and paced per channel.
     pub silent_delete_queue: std::collections::VecDeque<SilentDeleteJob>,
     silent_delete_next: u64,
+    /// Earliest time the next replacement may be posted in each channel (Discord's
+    /// create-message limit is 5 per 5 s).
+    silent_delete_post_at: HashMap<Id, Instant>,
     /// "Silent Delete All" and "Download Chat" jobs (see chat_tools.rs).
     pub chat_tools: crate::chat_tools::ChatTools,
     /// Tags asked for again with `api_refresh`: a failed answer leaves the
@@ -1134,6 +1155,7 @@ impl Qucord {
             api_pending: HashSet::new(),
             silent_delete_queue: std::collections::VecDeque::new(),
             silent_delete_next: 0,
+            silent_delete_post_at: HashMap::new(),
             chat_tools: Default::default(),
             api_refreshing: HashSet::new(),
             profile_requested: HashSet::new(),
@@ -4783,104 +4805,191 @@ impl Qucord {
     pub fn queue_silent_delete(&mut self, channel: Id, original: Id, spec: qucord::SilentDeleteSpec) {
         self.silent_delete_next += 1;
         let seq = self.silent_delete_next;
-        self.silent_delete_queue.push_back(SilentDeleteJob { channel, original, spec, seq, stage: SilentDeleteStage::Post });
+        self.silent_delete_queue.push_back(SilentDeleteJob {
+            channel,
+            original,
+            spec,
+            seq,
+            stage: SilentDeleteStage::Post,
+            attempts: 0,
+            reported: false,
+        });
+        self.ctx.request_repaint();
     }
 
-    /// Advances the SilentDelete queue: one REST call per stage, paced by the
-    /// plugin's delays.
+    /// Advances the SilentDelete queue. Jobs run in parallel through their waits; REST
+    /// calls go one at a time so they cannot race ahead of Discord's rate-limit headers,
+    /// and replacement posts keep a safe gap per channel. A placeholder is never
+    /// abandoned: failed deletes are retried with backoff until it is really gone.
     pub fn silent_delete_tick(&mut self) {
-        let Some(job) = self.silent_delete_queue.front() else { return };
-        let (seq, channel, original, spec, stage) = (job.seq, job.channel, job.original, job.spec.clone(), job.stage);
-        let tag_post = format!("sd{seq}:post");
-        let tag_rep = format!("sd{seq}:rep");
-        let tag_orig = format!("sd{seq}:orig");
-        let mut next: Option<SilentDeleteStage> = None;
-        let mut pop = false;
-        let mut report: Option<String> = None;
-        match stage {
-            SilentDeleteStage::Post => {
-                let body = serde_json::json!({
-                    "content": spec.replacement,
-                    "flags": if spec.suppress_notifications { qucord::plugins::SUPPRESS_NOTIFICATIONS } else { 0 },
-                    "mobile_network_type": "unknown",
-                    "nonce": original.to_string(),
-                    "tts": false,
-                });
-                self.api(&tag_post, reqwest::Method::POST, format!("/channels/{channel}/messages"), Some(body));
-                next = Some(SilentDeleteStage::Posting);
-            }
-            SilentDeleteStage::Posting => {
-                if let Some(result) = self.api_take(&tag_post) {
-                    match result {
-                        Ok(v) => match v.get("id").and_then(Value::as_str).and_then(|s| s.parse::<u64>().ok()) {
-                            Some(id) => {
-                                next = Some(SilentDeleteStage::WaitingReplacement(Id(id), Instant::now() + Duration::from_millis(spec.delete_delay_ms)));
+        if self.silent_delete_queue.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        self.silent_delete_post_at.retain(|_, at| *at > now);
+        let jobs: Vec<SilentDeleteJob> = self.silent_delete_queue.drain(..).collect();
+        let mut keep: std::collections::VecDeque<SilentDeleteJob> =
+            std::collections::VecDeque::with_capacity(jobs.len());
+        let mut wake: Option<Duration> = None;
+        let mut toasts: Vec<String> = Vec::new();
+        let mut inflight = false;
+        let note_wake = |wake: &mut Option<Duration>, wait: Duration| {
+            *wake = Some(wake.map_or(wait, |w| w.min(wait)));
+        };
+        for mut job in jobs {
+            let (seq, channel, original) = (job.seq, job.channel, job.original);
+            let spec = job.spec.clone();
+            let tag_post = format!("sd{seq}:post");
+            let tag_rep = format!("sd{seq}:rep");
+            let tag_orig = format!("sd{seq}:orig");
+            let mut done = false;
+            loop {
+                match job.stage {
+                    SilentDeleteStage::Post => {
+                        if let Some(at) = self.silent_delete_post_at.get(&channel).copied() {
+                            note_wake(&mut wake, at.saturating_duration_since(now));
+                            break;
+                        }
+                        if inflight {
+                            note_wake(&mut wake, Duration::from_millis(50));
+                            break;
+                        }
+                        let body = serde_json::json!({
+                            "content": spec.replacement,
+                            "flags": if spec.suppress_notifications { qucord::plugins::SUPPRESS_NOTIFICATIONS } else { 0 },
+                            "mobile_network_type": "unknown",
+                            "tts": false,
+                        });
+                        // Claim the channel's post slot when sending, not when it lands.
+                        self.silent_delete_post_at.insert(channel, now + SILENT_POST_GAP);
+                        self.api(&tag_post, reqwest::Method::POST, format!("/channels/{channel}/messages"), Some(body));
+                        job.stage = SilentDeleteStage::Posting;
+                        inflight = true;
+                        break;
+                    }
+                    SilentDeleteStage::Posting => {
+                        let Some(result) = self.api_take(&tag_post) else {
+                            inflight = true;
+                            note_wake(&mut wake, Duration::from_millis(100));
+                            break;
+                        };
+                        match result {
+                            Ok(v) => match v.get("id").and_then(Value::as_str).and_then(|s| s.parse::<u64>().ok()) {
+                                Some(id) => {
+                                    job.stage = SilentDeleteStage::WaitingReplacement(
+                                        Id(id),
+                                        now + Duration::from_millis(spec.delete_delay_ms),
+                                    );
+                                    note_wake(&mut wake, Duration::from_millis(spec.delete_delay_ms));
+                                }
+                                None => {
+                                    log::warn!("silent delete: replacement answer has no id: {v}");
+                                    done = true;
+                                }
+                            },
+                            Err(e) => {
+                                // No placeholder exists: nothing to clean up.
+                                log::warn!("silent delete: couldn't post the replacement: {e}");
+                                toasts.push(e);
+                                done = true;
                             }
-                            None => {
-                                log::warn!("silent delete: replacement answer has no id: {v}");
-                                pop = true;
+                        }
+                        break;
+                    }
+                    SilentDeleteStage::WaitingReplacement(rep, at) => {
+                        if now < at {
+                            note_wake(&mut wake, at.saturating_duration_since(now));
+                            break;
+                        }
+                        if inflight {
+                            note_wake(&mut wake, Duration::from_millis(50));
+                            break;
+                        }
+                        self.api(&tag_rep, reqwest::Method::DELETE, format!("/channels/{channel}/messages/{rep}"), None);
+                        job.stage = SilentDeleteStage::DeletingReplacement(rep);
+                        inflight = true;
+                        break;
+                    }
+                    SilentDeleteStage::DeletingReplacement(rep) => {
+                        let Some(result) = self.api_take(&tag_rep) else {
+                            inflight = true;
+                            note_wake(&mut wake, Duration::from_millis(100));
+                            break;
+                        };
+                        let gone = result.as_ref().err().is_some_and(|e| silent_delete_gone(e));
+                        if let Err(e) = result {
+                            if !gone {
+                                log::warn!("silent delete: couldn't delete the replacement {rep}: {e}");
+                                if !job.reported {
+                                    job.reported = true;
+                                    toasts.push(e);
+                                }
+                                job.attempts = job.attempts.saturating_add(1);
+                                let wait = silent_retry_delay(job.attempts);
+                                job.stage = SilentDeleteStage::WaitingReplacement(rep, now + wait);
+                                note_wake(&mut wake, wait);
+                                break;
                             }
-                        },
-                        Err(e) => {
-                            log::warn!("silent delete: couldn't post the replacement: {e}");
-                            report = Some(e);
-                            pop = true;
                         }
-                    }
-                }
-            }
-            SilentDeleteStage::WaitingReplacement(rep, at) => {
-                let now = Instant::now();
-                if now >= at {
-                    self.api(&tag_rep, reqwest::Method::DELETE, format!("/channels/{channel}/messages/{rep}"), None);
-                    next = Some(SilentDeleteStage::DeletingReplacement(rep));
-                } else {
-                    self.ctx.request_repaint_after(at - now);
-                }
-            }
-            SilentDeleteStage::DeletingReplacement(rep) => {
-                if let Some(result) = self.api_take(&tag_rep) {
-                    if let Err(e) = result {
-                        log::warn!("silent delete: couldn't delete the replacement {rep}: {e}");
-                        if report.is_none() {
-                            report = Some(e);
+                        job.attempts = 0;
+                        if spec.delete_original {
+                            let wait = Duration::from_millis(100);
+                            job.stage = SilentDeleteStage::WaitingOriginal(now + wait);
+                            note_wake(&mut wake, wait);
+                        } else {
+                            done = true;
                         }
+                        break;
                     }
-                    if spec.delete_original {
-                        next = Some(SilentDeleteStage::WaitingOriginal(Instant::now() + Duration::from_millis(100)));
-                    } else {
-                        pop = true;
-                    }
-                }
-            }
-            SilentDeleteStage::WaitingOriginal(at) => {
-                let now = Instant::now();
-                if now >= at {
-                    self.api(&tag_orig, reqwest::Method::DELETE, format!("/channels/{channel}/messages/{original}"), None);
-                    next = Some(SilentDeleteStage::DeletingOriginal);
-                } else {
-                    self.ctx.request_repaint_after(at - now);
-                }
-            }
-            SilentDeleteStage::DeletingOriginal => {
-                if let Some(result) = self.api_take(&tag_orig) {
-                    if let Err(e) = result {
-                        log::warn!("silent delete: couldn't delete the original {original}: {e}");
-                        if report.is_none() {
-                            report = Some(e);
+                    SilentDeleteStage::WaitingOriginal(at) => {
+                        if now < at {
+                            note_wake(&mut wake, at.saturating_duration_since(now));
+                            break;
                         }
+                        if inflight {
+                            note_wake(&mut wake, Duration::from_millis(50));
+                            break;
+                        }
+                        self.api(&tag_orig, reqwest::Method::DELETE, format!("/channels/{channel}/messages/{original}"), None);
+                        job.stage = SilentDeleteStage::DeletingOriginal;
+                        inflight = true;
+                        break;
                     }
-                    pop = true;
+                    SilentDeleteStage::DeletingOriginal => {
+                        let Some(result) = self.api_take(&tag_orig) else {
+                            inflight = true;
+                            note_wake(&mut wake, Duration::from_millis(100));
+                            break;
+                        };
+                        match result {
+                            Ok(_) => done = true,
+                            Err(e) if silent_delete_gone(&e) => done = true,
+                            Err(e) => {
+                                log::warn!("silent delete: couldn't delete the original {original}: {e}");
+                                if !job.reported {
+                                    job.reported = true;
+                                    toasts.push(e);
+                                }
+                                job.attempts = job.attempts.saturating_add(1);
+                                let wait = silent_retry_delay(job.attempts);
+                                job.stage = SilentDeleteStage::WaitingOriginal(now + wait);
+                                note_wake(&mut wake, wait);
+                            }
+                        }
+                        break;
+                    }
                 }
+            }
+            if !done {
+                keep.push_back(job);
             }
         }
-        if pop {
-            self.silent_delete_queue.pop_front();
-        } else if let (Some(job), Some(stage)) = (self.silent_delete_queue.front_mut(), next) {
-            job.stage = stage;
-        }
-        if let Some(e) = report {
+        self.silent_delete_queue = keep;
+        for e in toasts {
             self.toast(crate::i18n::trf("Couldn't silently delete: {e}", &[("e", &e)]), true);
+        }
+        if let Some(wait) = wake {
+            self.ctx.request_repaint_after(wait.max(Duration::from_millis(16)));
         }
     }
 

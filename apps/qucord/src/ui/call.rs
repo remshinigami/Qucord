@@ -996,18 +996,19 @@ impl Qucord {
         let cam_on = self.camera.on.is_some();
         let connected = self.voice.as_ref().is_some_and(|v| v.connected);
         let orange = crate::style::ORANGE;
-        // Qucord's orange accents: camera, screen share, soundboard and more
-        // carry a soft orange tint at rest that deepens on hover.
+        let purple = crate::style::PURPLE;
+        // Qucord's accents: camera, screen share and soundboard are solid orange
+        // buttons (dimmed while unavailable), More Options is purple.
         let (fill, hover, tip) = if cam_on {
             (VOICE_GREEN, VOICE_GREEN.lerp_to_gamma(Color32::BLACK, 0.15), "Turn Off Camera")
         } else if self.camera.pending {
-            (orange.gamma_multiply(0.35), orange.gamma_multiply(0.35), "Starting your camera…")
+            (orange.lerp_to_gamma(Color32::BLACK, 0.1), orange.lerp_to_gamma(Color32::BLACK, 0.18), "Starting your camera…")
         } else if connected {
-            (rgba(247, 76, 0, 30), rgba(247, 76, 0, 72), "Turn On Camera")
+            (orange, orange.lerp_to_gamma(Color32::BLACK, 0.15), "Turn On Camera")
         } else {
-            (rgba(247, 76, 0, 14), rgba(247, 76, 0, 40), "Turn On Camera (once you're connected)")
+            (orange.gamma_multiply(0.55), orange.gamma_multiply(0.68), "Turn On Camera (once you're connected)")
         };
-        let cr = square_button(ui, camera, egui::Id::new("call_camera"), fill, hover, crate::camera::CAMERA, if connected { Color32::WHITE } else { t.text_muted }, tip);
+        let cr = square_button(ui, camera, egui::Id::new("call_camera"), fill, hover, crate::camera::CAMERA, if connected { Color32::WHITE } else { Color32::from_white_alpha(170) }, tip);
         if cr.clicked() && connected {
             self.toggle_camera();
         }
@@ -1034,12 +1035,12 @@ impl Qucord {
                 "Share Your Screen (once you're connected)"
             };
             if can_share {
-                (rgba(247, 76, 0, 30), rgba(247, 76, 0, 72), tip)
+                (orange, orange.lerp_to_gamma(Color32::BLACK, 0.15), tip)
             } else {
-                (rgba(247, 76, 0, 14), rgba(247, 76, 0, 40), tip)
+                (orange.gamma_multiply(0.55), orange.gamma_multiply(0.68), tip)
             }
         };
-        let sr = square_button(ui, slot(0), egui::Id::new("call_share"), fill, hover, crate::golive::SCREEN, if can_share { Color32::WHITE } else { t.text_muted }, tip);
+        let sr = square_button(ui, slot(0), egui::Id::new("call_share"), fill, hover, crate::golive::SCREEN, if can_share { Color32::WHITE } else { Color32::from_white_alpha(170) }, tip);
         if sr.clicked() {
             if live {
                 self.stop_go_live();
@@ -1051,14 +1052,14 @@ impl Qucord {
         }
         let sb_open = self.soundboard_open();
         let sb = slot(1);
-        let br = square_button(ui, sb, egui::Id::new("call_soundboard"), if sb_open { rgba(247, 76, 0, 92) } else { rgba(247, 76, 0, 30) }, if sb_open { rgba(247, 76, 0, 120) } else { rgba(247, 76, 0, 72) }, crate::ui::soundboard::SOUNDBOARD, Color32::WHITE, "Open Soundboard");
+        let br = square_button(ui, sb, egui::Id::new("call_soundboard"), if sb_open { orange.lerp_to_gamma(Color32::BLACK, 0.12) } else { orange }, if sb_open { orange.lerp_to_gamma(Color32::BLACK, 0.22) } else { orange.lerp_to_gamma(Color32::BLACK, 0.15) }, crate::ui::soundboard::SOUNDBOARD, Color32::WHITE, "Open Soundboard");
         self.soundboard_anchor(sb);
         if br.clicked() {
             self.toggle_soundboard(sb);
         }
         let more = slot(2);
         let more_open = self.voice_menu_open(VoiceMenuKind::CallMore);
-        let mo = square_button(ui, more, egui::Id::new("call_more"), if more_open { rgba(247, 76, 0, 92) } else { rgba(247, 76, 0, 22) }, rgba(247, 76, 0, 68), icon::MORE, Color32::WHITE, "More Options");
+        let mo = square_button(ui, more, egui::Id::new("call_more"), if more_open { purple.lerp_to_gamma(Color32::BLACK, 0.12) } else { purple.gamma_multiply(0.8) }, if more_open { purple.lerp_to_gamma(Color32::BLACK, 0.22) } else { purple }, icon::MORE, Color32::WHITE, "More Options");
         self.voice_menu_anchor(VoiceMenuKind::CallMore, more);
         if mo.clicked() {
             self.toggle_voice_menu(VoiceMenuKind::CallMore, more);

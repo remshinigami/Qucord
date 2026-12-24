@@ -9,7 +9,7 @@ use crate::app::Qucord;
 use discord::model::{Id, Message};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -36,8 +36,8 @@ struct PurgeJob {
     scan_done: bool,
     scanning: bool,
     next_scan: Instant,
-    /// The message currently being silently deleted.
-    active: Option<Id>,
+    /// Messages handed to the SilentDelete queue this run (to know when all are gone).
+    issued: HashSet<Id>,
     /// Earliest start of the next silent delete.
     next_at: Instant,
     /// Spacing between silent deletes (>= 500 ms).
@@ -104,7 +104,7 @@ impl Qucord {
             scan_done: false,
             scanning: false,
             next_scan: now,
-            active: None,
+            issued: HashSet::new(),
             next_at: now,
             interval: interval.max(MIN_PURGE_INTERVAL),
             started: 0,
@@ -186,48 +186,45 @@ impl Qucord {
                 }
             }
         }
-        // ---- deletion step: one silent delete at a time, `interval` apart ----
-        if let Some(active) = job.active {
-            let busy = self.silent_delete_queue.iter().any(|j| j.channel == job.channel && j.original == active);
-            if busy {
-                self.ctx.request_repaint_after(Duration::from_millis(50));
-                self.chat_tools.purge = Some(job);
-                return;
-            }
-            job.active = None;
-            job.next_at = job.next_at.max(now);
-        }
-        if job.active.is_none() && now >= job.next_at {
-            if let Some(msg) = job.queue.pop_front() {
+        // ---- hand messages to the SilentDelete queue at `interval`; jobs pipeline there ----
+        if now >= job.next_at {
+            while let Some(msg) = job.queue.pop_front() {
                 if self.store.message(job.channel, msg).is_some_and(|m| m.meta.deleted) {
                     // Already gone in this client (MessageLogger keeps deletions): skip.
-                } else {
+                    continue;
+                }
+                if job.issued.insert(msg) {
                     let spec = purge_spec(self);
                     self.queue_silent_delete(job.channel, msg, spec);
-                    job.active = Some(msg);
                     job.started += 1;
-                    job.next_at = now + job.interval;
                 }
+                job.next_at = now + job.interval;
+                break;
             }
         }
-        // ---- start the next page when the queue is empty ----
-        if job.active.is_none() && job.queue.is_empty() && !job.scan_done && !job.scanning && now >= job.next_scan {
+        // ---- scan the next page as soon as the previous one is in ----
+        if !job.scan_done && !job.scanning && now >= job.next_scan {
             let path = history_path(job.channel, job.before);
             self.api(LIST_TAG, reqwest::Method::GET, path, None);
             job.scanning = true;
         }
+        let pending_jobs = self.silent_delete_queue.iter().any(|j| job.issued.contains(&j.original));
         // ---- done? ----
-        if job.scan_done && !job.scanning && job.queue.is_empty() && job.active.is_none() {
+        if job.scan_done && !job.scanning && job.queue.is_empty() && !pending_jobs {
             let n = job.started;
             self.toast(crate::i18n::trf("Silently deleted {n} message(s).", &[("n", &n)]), false);
             return;
         }
         // Wake for the next paced step (or when a REST answer is due).
-        let mut wake = job.next_at.saturating_duration_since(now);
-        if !job.scanning && job.active.is_none() && job.queue.is_empty() && !job.scan_done {
+        let mut wake = if job.queue.is_empty() {
+            Duration::from_secs(1)
+        } else {
+            job.next_at.saturating_duration_since(now)
+        };
+        if !job.scan_done && !job.scanning {
             wake = wake.min(job.next_scan.saturating_duration_since(now));
         }
-        if job.scanning || job.active.is_some() {
+        if job.scanning || pending_jobs {
             wake = wake.min(Duration::from_millis(100));
         }
         self.ctx.request_repaint_after(wake.max(Duration::from_millis(16)));

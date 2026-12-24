@@ -12,8 +12,8 @@ use std::time::Duration;
 
 /// Largest background file accepted (10 MB).
 pub const MAX_BYTES: u64 = 10 * 1024 * 1024;
-/// Moving backgrounds ask for the next frame at most this often (~30 fps).
-const FRAME_MS: u64 = 33;
+/// Moving backgrounds ask for the next frame at most this often (~15 fps).
+const FRAME_MS: u64 = 66;
 
 pub enum BgState {
     Off,

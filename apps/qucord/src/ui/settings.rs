@@ -2459,39 +2459,51 @@ impl Qucord {
             crate::features::save_prefs(self.config_dir.as_deref(), &self.prefs);
         }
         subheading(ui, t, "Default Themes");
+        let qucord_on = self.prefs.theme_color.as_deref() == Some(crate::style::QUCORD_THEME);
         let mut pick = None;
         let card_gap = 12.0;
-        let card_w = ((ui.available_width() - 3.0 * card_gap) / 4.0).clamp(120.0, 240.0).floor();
+        let card_w = ((ui.available_width() - 4.0 * card_gap) / 5.0).clamp(104.0, 220.0).floor();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = card_gap;
-            // Discord's order: Light, Ash, Dark, Onyx, shown large with a live preview of each.
+            // Qucord's own theme leads the row; then Discord's order: Light, Ash, Dark, Onyx.
+            if default_theme_card(ui, t, crate::style::QUCORD_THEME, "Qucord", qucord_on, card_w).clicked() {
+                pick = Some(crate::style::QUCORD_THEME.to_string());
+            }
             for key in ["light", "ash", "dark", "onyx"] {
                 let label = crate::style::PRESETS.iter().find(|(k, _)| *k == key).map_or("Light", |(_, l)| *l);
-                if default_theme_card(ui, t, key, label, current == key, card_w).clicked() {
+                if default_theme_card(ui, t, key, label, !qucord_on && current == key, card_w).clicked() {
                     pick = Some(key.to_string());
                 }
             }
         });
         ui.add_space(16.0);
         if let Some(k) = pick {
-            // Like Discord: a plain theme drops the Nitro colour theme.
-            self.prefs.theme_color = Some("none".into());
-            // Picking one yourself stops following Windows.
-            self.prefs.theme_follow_device = false;
-            if k != "light" {
-                self.prefs.theme_dark = k.clone();
-            }
-            crate::features::save_prefs(self.config_dir.as_deref(), &self.prefs);
-            self.set_base_theme(&k);
-            // Discord's names for the same themes.
-            let discord = match k.as_str() {
-                "light" => "light",
-                "ash" => "dark",
-                "onyx" => "midnight",
-                _ => "darker",
-            };
-            if ready && self.prefs.sync_theme {
-                self.set_discord_setting("theme", json!(discord));
+            if k == crate::style::QUCORD_THEME {
+                // Qucord's gradient sits over the current base theme; Discord keeps its own.
+                self.prefs.theme_color = Some(crate::style::QUCORD_THEME.into());
+                self.prefs.theme_follow_device = false;
+                crate::features::save_prefs(self.config_dir.as_deref(), &self.prefs);
+                self.apply_theme();
+            } else {
+                // Like Discord: a plain theme drops the Nitro colour theme.
+                self.prefs.theme_color = Some("none".into());
+                // Picking one yourself stops following Windows.
+                self.prefs.theme_follow_device = false;
+                if k != "light" {
+                    self.prefs.theme_dark = k.clone();
+                }
+                crate::features::save_prefs(self.config_dir.as_deref(), &self.prefs);
+                self.set_base_theme(&k);
+                // Discord's names for the same themes.
+                let discord = match k.as_str() {
+                    "light" => "light",
+                    "ash" => "dark",
+                    "onyx" => "midnight",
+                    _ => "darker",
+                };
+                if ready && self.prefs.sync_theme {
+                    self.set_discord_setting("theme", json!(discord));
+                }
             }
         }
         // Discord's Nitro colour themes.
@@ -2509,9 +2521,6 @@ impl Qucord {
         let mut new_choice: Option<Option<String>> = None;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
-            if color_swatch(ui, t, Some(&crate::style::qucord_gradient()), plain, choice.as_deref() == Some(crate::style::QUCORD_THEME), "Qucord").clicked() {
-                new_choice = Some(Some(crate::style::QUCORD_THEME.into()));
-            }
             if color_swatch(ui, t, account.as_ref(), plain, choice.is_none(), "Your Discord theme").clicked() {
                 new_choice = Some(None);
             }
@@ -2524,8 +2533,7 @@ impl Qucord {
                     new_choice = Some(Some(key));
                 }
             }
-            // Qucord's own: the plain colours with an accent that goes
-            // round the hue wheel (only while Qucord is in front).
+            // An accent that goes round the hue wheel (only while Qucord is in front).
             if rgb_swatch(ui, t, choice.as_deref() == Some(crate::rgb::CHOICE)).clicked() {
                 new_choice = Some(Some(crate::rgb::CHOICE.into()));
             }
@@ -3549,7 +3557,11 @@ impl Qucord {
 /// in that palette (server rail, chat with messages, input bar, orange
 /// accents), the name underneath, a ring and a check when picked.
 fn default_theme_card(ui: &mut Ui, t: &Theme, key: &str, label: &str, selected: bool, w: f32) -> egui::Response {
-    let preview = crate::style::Theme::preset(key);
+    let preview = if key == crate::style::QUCORD_THEME {
+        crate::style::Theme::preset("dark").with_qucord_theme()
+    } else {
+        crate::style::Theme::preset(key)
+    };
     let h = (w * 0.60).round();
     let (rect, resp) = ui.allocate_exact_size(vec2(w, h + 28.0), Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);

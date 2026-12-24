@@ -411,6 +411,10 @@ const BRAND: Color32 = rgb(0x5865f2);
 /// accents on call controls, soundboard and other highlights.
 pub const ORANGE: Color32 = rgb(0xf74c00);
 
+/// Qucord's purple (matching the brand gradient's violet stops): secondary
+/// accents beside the orange, such as the call's More Options button.
+pub const PURPLE: Color32 = rgb(0x9146ff);
+
 /// A colour's straight channels (the inverse of [`rgba`]).
 fn unmultiplied(c: Color32) -> [u8; 4] {
     let a = c.a();

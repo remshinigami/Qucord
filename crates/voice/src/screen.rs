@@ -68,16 +68,16 @@ pub(crate) enum Pick {}
 
 pub(crate) const MAX_RAW_BYTES: usize = 3840 * 2160 * 4;
 pub(crate) const MAX_ENCODED_BYTES: usize = 2 * 1024 * 1024;
-/// Widest local preview handed to the application: sharp on a large tile, yet a quarter of
-/// a 1440p frame's pixels.
-pub(crate) const PREVIEW_WIDTH: usize = 1280;
+/// Widest local preview handed to the application: sharp enough for a call tile, yet a
+/// ninth of a 1080p frame's pixels to scale and copy.
+pub(crate) const PREVIEW_WIDTH: usize = 640;
 /// Seconds between periodic keyframes. Viewers that lose a picture or join late ask for
 /// one (PLI); the periodic ones only bound recovery if such a request gets lost. Each IDR
 /// costs many predicted frames' worth of bits, so they are kept rare (Serein used 2 s).
 pub(crate) const KEYFRAME_SECONDS: u32 = 5;
 /// The preview refreshes at most this often, and only while the application reads it.
 #[cfg(any(target_os = "windows", target_os = "macos"))]
-const PREVIEW_INTERVAL: std::time::Duration = std::time::Duration::from_millis(66);
+const PREVIEW_INTERVAL: std::time::Duration = std::time::Duration::from_millis(200);
 /// Longest system-audio chunk accepted from the OS: 100 ms of 48 kHz stereo.
 pub(crate) const MAX_AUDIO_SAMPLES: usize = 4800 * 2;
 pub(crate) const MAX_SHARE_WIDTH: u32 = 3840;
@@ -414,7 +414,7 @@ pub(crate) struct Worker {
 impl Worker {
     /// Start capturing. A portal source captures `pick`, or asks the desktop when there is
     /// none. Previews go to `preview` (whose wake tells the application), one each time
-    /// `preview_wanted` is set, at most every 66 ms.
+    /// `preview_wanted` is set, at most every 200 ms.
     pub fn start(
         settings: Settings,
         pick: Option<Pick>,
@@ -624,6 +624,7 @@ impl Capturing {
                         audio_epoch: shared.audio_epoch.clone(),
                         pending: pending.clone(),
                         cancel: shared.stop.clone(),
+                        bitrate: Some(shared.bitrate.clone()),
                     },
                 )?;
                 fullscreen = capture.take_watch();
@@ -734,6 +735,11 @@ fn encode_loop(
     let mut latest_frame: Option<RawFrame> = None;
     let mut publisher = Publisher::new(preview.clone());
     let mut preview_pacer = PreviewPacer::default();
+    // Sampled fingerprint of the last picture handed to the encoder and when: an unchanged
+    // desktop (or a pointer moving over a frozen game) is not converted and encoded again
+    // until the picture changes, a keyframe is asked for, or a second passes.
+    let mut encoded_fingerprint: Option<u64> = None;
+    let mut encoded_at: Option<Instant> = None;
 
     while !stop.load(Ordering::Acquire) && !send.is_closed() {
         if let Ok((next, _, reply)) = changes.try_recv() {
@@ -760,6 +766,8 @@ fn encode_loop(
             keyframe.store(true, Ordering::Release);
             latest_frame = None;
             preview_pacer = PreviewPacer::default();
+            encoded_fingerprint = None;
+            encoded_at = None;
             first_frame_deadline = Some(Instant::now() + Duration::from_secs(15));
             next_frame = Instant::now();
         }
@@ -828,12 +836,29 @@ fn encode_loop(
         if !ready.load(Ordering::Acquire) {
             encoding = None;
             keyframe.store(true, Ordering::Release);
+            encoded_fingerprint = None;
+            encoded_at = None;
             continue;
         }
         if !encode {
             continue;
         }
         if !encode_due(settings, fresh, now, &mut next_frame) {
+            continue;
+        }
+        // Skip the colour conversion and encode when the picture did not change: the
+        // full-frame BGRA -> YUV420 step is the share's main CPU cost. A second-long
+        // refresh bounds any change the sampled fingerprint misses.
+        let picture = latest_frame.as_ref().expect("latest screen frame");
+        let fingerprint = screen_fingerprint(picture);
+        let unchanged = encoded_fingerprint == Some(fingerprint);
+        let refresh = encoded_at.is_none_or(|at| now.duration_since(at) >= Duration::from_secs(1));
+        let want_keyframe = keyframe.load(Ordering::Acquire);
+        if unchanged
+            && !refresh
+            && !want_keyframe
+            && encoding.as_ref().is_some_and(|encoder| !encoder.restarting())
+        {
             continue;
         }
         // Drop before encoding while the transport is behind, so the encoder never references
@@ -865,11 +890,14 @@ fn encode_loop(
         }
         if data.is_empty() {
             preview.stats.dropped(1);
+            encoded_fingerprint = None;
             continue;
         }
         if !ready.load(Ordering::Acquire) || stop.load(Ordering::Acquire) {
             continue;
         }
+        encoded_fingerprint = Some(fingerprint);
+        encoded_at = Some(Instant::now());
         let frame = EncodedFrame {
             data,
             timestamp: (origin.elapsed().as_micros() * 90 / 1000) as u32,
@@ -878,9 +906,30 @@ fn encode_loop(
         if send.try_send(frame).is_err() {
             preview.stats.dropped(1);
             keyframe.store(true, Ordering::Release);
+            encoded_fingerprint = None;
         }
     }
     Ok(())
+}
+
+/// A cheap sampled fingerprint of a BGRA picture: every other pixel on every row mixed into
+/// an FNV-1a word. A full scan of 1080p is ~1M reads (far below the conversion it guards),
+/// yet dense enough to notice a moving pointer or a new window.
+#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))] // Windows and macOS capture.
+fn screen_fingerprint(frame: &RawFrame) -> u64 {
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let row_bytes = frame.width as usize * 4;
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325 ^ ((frame.width as u64) << 32) ^ frame.height as u64;
+    for y in 0..frame.height as usize {
+        let row = &frame.data[y * frame.stride..y * frame.stride + row_bytes];
+        let mut x = 0usize;
+        while x + 4 <= row_bytes {
+            let pixel = u32::from_le_bytes([row[x], row[x + 1], row[x + 2], row[x + 3]]);
+            hash = (hash ^ u64::from(pixel)).wrapping_mul(PRIME);
+            x += 8;
+        }
+    }
+    hash
 }
 
 /// Keep the newest captured picture (returning the replaced buffer to capture) and decide
@@ -991,6 +1040,12 @@ impl ScreenEncoder {
         }
     }
 
+    /// The next picture must reach the encoder even if it looks unchanged (the last one was
+    /// dropped after encoding).
+    fn restarting(&self) -> bool {
+        self.restart
+    }
+
     fn encode(
         &mut self,
         frame: &RawFrame,
@@ -1065,6 +1120,10 @@ impl ScreenEncoder {
 
     fn engine(&self) -> Engine {
         Engine::OpenH264
+    }
+
+    fn restarting(&self) -> bool {
+        false
     }
 
     fn encode(
@@ -1299,9 +1358,10 @@ mod tests {
         assert!(preview.due(true, start, &wanted));
         wanted.store(true, Ordering::Release);
         assert!(!preview.due(true, start + Duration::from_millis(17), &wanted));
-        assert!(preview.due(false, start + Duration::from_millis(117), &wanted));
+        assert!(!preview.due(false, start + Duration::from_millis(117), &wanted));
+        assert!(preview.due(false, start + Duration::from_millis(233), &wanted));
         wanted.store(true, Ordering::Release);
-        assert!(!preview.due(false, start + Duration::from_millis(217), &wanted));
+        assert!(!preview.due(false, start + Duration::from_millis(433), &wanted));
         assert!(wanted.load(Ordering::Acquire));
     }
 
@@ -1513,7 +1573,7 @@ mod tests {
         assert_eq!(out, [3, 2, 1, 255, 6, 5, 4, 255]);
         assert_eq!(preview_size(3840, 2160, 640), (640, 360));
         assert_eq!(preview_size(320, 200, 640), (320, 200));
-        assert_eq!(preview_size(2560, 1440, PREVIEW_WIDTH), (1280, 720));
+        assert_eq!(preview_size(2560, 1440, PREVIEW_WIDTH), (640, 360));
         // A 4:1 reduction averages its taps.
         let wide = RawFrame {
             width: 4,

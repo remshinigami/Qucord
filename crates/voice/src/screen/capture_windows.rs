@@ -12,7 +12,7 @@
 use super::{AudioChunk, NativeSource, RawFrame, Settings, SourceId};
 use std::sync::{
     Arc, OnceLock,
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     mpsc::{Receiver, SyncSender},
 };
 use std::time::{Duration, Instant};
@@ -263,6 +263,11 @@ fn find_window(id: u64) -> Result<Window, &'static str> {
         .ok_or("Selected window is no longer available")
 }
 
+/// Below this transport target (Discord's REMB clamp on a non-Nitro stream) the capture is
+/// paced to 30 fps even when a higher rate was picked: the extra pictures would only be
+/// converted, read back from the GPU and dropped by the transport.
+const LOW_BITRATE_CAP: u32 = 1_200_000;
+
 struct Flags {
     frames: SyncSender<RawFrame>,
     /// Buffers the encoder no longer needs, reused instead of allocating per frame.
@@ -271,6 +276,10 @@ struct Flags {
     pending: Arc<AtomicBool>,
     next_frame: Instant,
     interval: Duration,
+    /// The frame rate the share asked for (30 fps cap applies above this).
+    fps: u32,
+    /// The transport's current target, when the share has one.
+    bitrate: Option<Arc<AtomicU32>>,
     /// Thumbnails stop after their first frame.
     once: bool,
     /// Draws the mouse pointer into frames, where Windows does not.
@@ -284,12 +293,22 @@ impl Flags {
     /// encoder took the last one. A `true` holds the encoder's slot until `deliver`.
     fn due(&mut self) -> bool {
         let now = Instant::now();
+        let interval = if self.fps > 30
+            && self
+                .bitrate
+                .as_ref()
+                .is_some_and(|b| b.load(Ordering::Relaxed) < LOW_BITRATE_CAP)
+        {
+            Duration::from_secs_f64(1.0 / 30.0)
+        } else {
+            self.interval
+        };
         if now + Duration::from_millis(2) < self.next_frame
             || self.pending.swap(true, Ordering::AcqRel)
         {
             return false;
         }
-        self.next_frame = (self.next_frame + self.interval).max(now + self.interval / 2);
+        self.next_frame = (self.next_frame + interval).max(now + interval / 2);
         true
     }
 
@@ -556,6 +575,8 @@ pub(crate) struct Outputs {
     pub pending: Arc<AtomicBool>,
     /// The worker's cancellation: a stopped share gives up a pending consent wait.
     pub cancel: Arc<AtomicBool>,
+    /// Transport target bits per second; low targets cap capture at 30 fps.
+    pub bitrate: Option<Arc<AtomicU32>>,
 }
 
 impl Capture {
@@ -577,6 +598,7 @@ impl Capture {
             audio_epoch,
             pending,
             cancel,
+            bitrate,
         } = outputs;
         let freshness = Arc::new(fullscreen::Freshness::new());
         let flags = Flags {
@@ -586,6 +608,8 @@ impl Capture {
             pending,
             next_frame: Instant::now(),
             interval: Duration::from_secs_f64(1.0 / f64::from(settings.fps)),
+            fps: settings.fps,
+            bitrate,
             once: false,
             pointer: None,
             freshness: Some(freshness.clone()),
@@ -761,6 +785,8 @@ pub(crate) fn thumbnail(id: SourceId) -> Option<RawFrame> {
         pending: Arc::new(AtomicBool::new(false)),
         next_frame: Instant::now(),
         interval: Duration::from_millis(1),
+        fps: 60,
+        bitrate: None,
         once: true,
         pointer: None,
         freshness: None,
@@ -889,11 +915,30 @@ mod tests {
             pending: Arc::new(AtomicBool::new(false)),
             next_frame: Instant::now(),
             interval: Duration::from_secs(1) / fps,
+            fps,
+            bitrate: None,
             once,
             pointer: None,
             freshness: None,
         };
         (flags, received, stop)
+    }
+
+    #[test]
+    fn low_bitrate_caps_capture_at_30_fps() {
+        let (mut flags, _received, _stop) = test_flags(false, 60);
+        flags.bitrate = Some(Arc::new(AtomicU32::new(900_000)));
+        flags.next_frame = Instant::now() - Duration::from_secs(1);
+        assert!(flags.due());
+        let wait = flags.next_frame.saturating_duration_since(Instant::now());
+        assert!(wait >= Duration::from_millis(14), "low bitrate waited only {wait:?}");
+
+        let (mut flags, _received, _stop) = test_flags(false, 60);
+        flags.bitrate = Some(Arc::new(AtomicU32::new(3_000_000)));
+        flags.next_frame = Instant::now() - Duration::from_secs(1);
+        assert!(flags.due());
+        let wait = flags.next_frame.saturating_duration_since(Instant::now());
+        assert!(wait <= Duration::from_millis(12), "high bitrate waited {wait:?}");
     }
 
     /// Desktop Duplication (Windows 10's way for a whole screen) against Windows Graphics

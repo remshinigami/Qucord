@@ -2028,7 +2028,7 @@ impl Qucord {
         let fill = if cam_on { VOICE_GREEN } else { crate::ui::soundboard::button_fill(self.camera.pending, cr.hovered(), t) };
         ui.painter().rect_filled(cam, 8.0, fill);
         ui.painter().rect_stroke(cam, 8.0, Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
-        let fg = if cam_on { Color32::WHITE } else if cam_ready { t.header_primary } else { t.text_muted };
+        let fg = if cam_on || cam_ready { Color32::WHITE } else { Color32::from_white_alpha(170) };
         ui.painter().text(cam.center(), Align2::CENTER_CENTER, crate::camera::CAMERA, icon_font(18.0), fg);
         let tip = if cam_on { "Turn Off Camera" } else if self.camera.pending { "Starting your camera…" } else if cam_ready { "Turn On Camera" } else { "Turn On Camera (once you're connected)" };
         let tip = crate::i18n::tr(tip);
@@ -2041,7 +2041,7 @@ impl Qucord {
         let fill = if live { crate::golive::LIVE_RED } else { crate::ui::soundboard::button_fill(false, sr.hovered(), t) };
         ui.painter().rect_filled(share, 8.0, fill);
         ui.painter().rect_stroke(share, 8.0, Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
-        let fg = if live { Color32::WHITE } else if can_share { t.header_primary } else { t.text_muted };
+        let fg = if live || can_share { Color32::WHITE } else { Color32::from_white_alpha(170) };
         ui.painter().text(share.center(), Align2::CENTER_CENTER, crate::golive::SCREEN, icon_font(18.0), fg);
         let tip = if live {
             "Stop Streaming"
@@ -2062,7 +2062,7 @@ impl Qucord {
         let sb_open = self.soundboard_open();
         ui.painter().rect_filled(sb, 8.0, crate::ui::soundboard::button_fill(sb_open, br.hovered(), t));
         ui.painter().rect_stroke(sb, 8.0, Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
-        ui.painter().text(sb.center(), Align2::CENTER_CENTER, crate::ui::soundboard::SOUNDBOARD, icon_font(18.0), t.header_primary);
+        ui.painter().text(sb.center(), Align2::CENTER_CENTER, crate::ui::soundboard::SOUNDBOARD, icon_font(18.0), Color32::WHITE);
         self.soundboard_anchor(sb);
         // (Where Ctrl + Shift + B opens it.)
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(crate::ui::soundboard::BUTTON_RECT), sb));

@@ -761,7 +761,7 @@ impl Qucord {
                                 egui::Image::new(url).rounding(5.0).paint_at(ui, r);
                                 x += 24.0;
                             } else if let Some(g) = glyph {
-                                ui.painter().text(pos2(x + 8.0, h.center().y), Align2::CENTER_CENTER, g, icon_font(14.0), crate::style::ORANGE);
+                                ui.painter().text(pos2(x + 8.0, h.center().y), Align2::CENTER_CENTER, g, icon_font(14.0), crate::style::PURPLE);
                                 x += 22.0;
                             }
                             let clip = ui.painter_at(h);
@@ -944,13 +944,15 @@ fn sound_pill(ui: &Ui, t: &Theme, row: Rect, s: &Sound) {
     clip.galley(pos2(left.x + 20.0, pill.center().y - g.size().y / 2.0), g, t.text_normal);
 }
 
-/// The soundboard button's colour in the panels (Qucord's orange tint).
+/// The soundboard button's fill in the panels: solid Qucord orange, darker
+/// while pressed open or hovered.
 pub fn button_fill(open: bool, hovered: bool, _t: &Theme) -> Color32 {
+    let orange = crate::style::ORANGE;
     if open {
-        crate::style::rgba(247, 76, 0, 96)
+        orange.lerp_to_gamma(Color32::BLACK, 0.15)
     } else if hovered {
-        crate::style::rgba(247, 76, 0, 64)
+        orange.lerp_to_gamma(Color32::BLACK, 0.08)
     } else {
-        crate::style::rgba(247, 76, 0, 24)
+        orange
     }
 }

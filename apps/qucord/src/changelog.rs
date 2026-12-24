@@ -11,6 +11,20 @@ pub struct Release {
 
 pub const RELEASES: &[Release] = &[
     Release {
+        version: "1.0.8",
+        notes: r#"### Changed
+- Much lower CPU and GPU use when starting a stream or screen share: the preview Qucord draws for your own stream is now smaller and refreshed less often, banners animate at a calmer rate, the capture rate drops automatically when the transport asks for a low bitrate, and unchanged desktop frames skip colour conversion and encoding instead of being processed again.
+- Qucord's theme now leads the Default Themes row in Settings → Appearance, above Discord's round colour swatches, instead of sitting among them.
+- The camera, Share Your Screen and Soundboard buttons are now solid orange (including in the voice panel), and More Options and other accents use Qucord purple.
+- The desktop and taskbar icon is much larger inside its frame.
+
+### Added
+- Every stream quality and frame rate can now be picked and changed while already live, not only before going live.
+
+### Fixed
+- Silent Delete and Silent Delete All no longer leave invisible placeholder messages behind or stall for minutes: deletes are retried with backoff until the placeholder is really gone, replacement posts are paced under Discord's per-channel rate limit so they no longer fail with "too fast", and multiple messages are processed in a pipelined queue instead of one at a time."#,
+    },
+    Release {
         version: "1.0.7",
         notes: r#"### Fixed
 - Fixed people in a voice call going silent for the rest of the call: unencrypted voice audio from someone in the call is now always played instead of being dropped a few seconds after joining.

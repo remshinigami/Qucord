@@ -443,20 +443,12 @@ impl Qucord {
         self.voice.as_ref().is_some_and(|v| v.connected) && self.go_live.is_none() && self.golive_ui.picking.is_none()
     }
 
-    fn premium_type(&self) -> u8 {
-        self.store.me.as_ref().and_then(|u| u.premium_type).unwrap_or(0)
-    }
-
-    /// The Nitro tier the Go Live qualities are judged by: Nitro's while
-    /// FakeNitro's stream quality bypass is on, so every resolution and
-    /// frame rate can be picked (and Discord's Nitro strip goes). Only the
-    /// picture changes: Discord still sets the bitrate (REMB).
+    /// The Nitro tier the Go Live qualities are judged by. Qucord unlocks every
+    /// resolution and frame rate in the stream picker (both going live and
+    /// changing a live stream); only the picture changes, as Discord still
+    /// sets the bitrate (REMB).
     fn stream_premium(&self) -> u8 {
-        if self.fake_nitro().is_some_and(|o| o.stream_quality) {
-            2
-        } else {
-            self.premium_type()
-        }
+        2
     }
 
     /// The boost level of the server whose voice channel you're in (None in a DM call).
