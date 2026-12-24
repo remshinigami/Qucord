@@ -12,7 +12,11 @@
   " added permission overrides for ": " ha aggiunto permessi specifici per ",
   " and ": " e ",
   " and 1 other": " e un altro",
-  " and {count} others are typing…": {"plural": "count", "one": " e {count} altra persona stanno scrivendo…", "other": " e altre {count} persone stanno scrivendo…"},
+  " and {count} others are typing…": {
+    "plural": "count",
+    "one": " e {count} altra persona stanno scrivendo…",
+    "other": " e altre {count} persone stanno scrivendo…"
+  },
   " and {n} others": " e altri {n}",
   " are typing…": " stanno scrivendo…",
   " asked to turn on server subscriptions": " ha chiesto di attivare gli abbonamenti del server",
@@ -99,11 +103,23 @@
   "(edited)": "(modificato)",
   "({done} of {total} Completed)": "({done} di {total} completati)",
   "({formattedBytes} left)": "({formattedBytes} rimanenti)",
-  "({lines} lines left)": {"plural": "lines", "one": "(ancora {lines} riga)", "other": "(ancora {lines} righe)"},
+  "({lines} lines left)": {
+    "plural": "lines",
+    "one": "(ancora {lines} riga)",
+    "other": "(ancora {lines} righe)"
+  },
   "+ {n} more": "+ {n} ulteriori",
   "+{count} more": "+{count} ulteriori",
-  "+{count} optional": {"plural": "count", "one": "+{count} facoltativa", "other": "+{count} facoltative"},
-  "+{count} options": {"plural": "count", "one": "+{count} opzione", "other": "+{count} opzioni"},
+  "+{count} optional": {
+    "plural": "count",
+    "one": "+{count} facoltativa",
+    "other": "+{count} facoltative"
+  },
+  "+{count} options": {
+    "plural": "count",
+    "one": "+{count} opzione",
+    "other": "+{count} opzioni"
+  },
   "+{more} Sound Slots ({total} total)": "+{more} slot per suoni ({total} in totale)",
   "+{more} Sticker Slots ({total} total)": "+{more} slot degli adesivi ({total} in totale)",
   ". Do not share passwords or other sensitive information.": ". Non condividere password o altre informazioni sensibili.",
@@ -1500,9 +1516,21 @@
   "Enter where the event is.": "Indica dove si svolge l'evento.",
   "Enter your Discord application ID to enable test mode for that application.": "Inserisci il tuo ID Applicazione di Discord per abilitare la modalità test per quella applicazione.",
   "Enter your answer": "Inserisci la tua risposta",
-  "Enter {maximum} or fewer characters.": {"plural": "maximum", "one": "Inserisci al massimo {maximum} carattere.", "other": "Inserisci al massimo {maximum} caratteri."},
-  "Enter {minimum} or more characters.": {"plural": "minimum", "one": "Inserisci almeno {minimum} carattere.", "other": "Inserisci almeno {minimum} caratteri."},
-  "Enter {value} characters.": {"plural": "value", "one": "Inserisci {value} carattere.", "other": "Inserisci {value} caratteri."},
+  "Enter {maximum} or fewer characters.": {
+    "plural": "maximum",
+    "one": "Inserisci al massimo {maximum} carattere.",
+    "other": "Inserisci al massimo {maximum} caratteri."
+  },
+  "Enter {minimum} or more characters.": {
+    "plural": "minimum",
+    "one": "Inserisci almeno {minimum} carattere.",
+    "other": "Inserisci almeno {minimum} caratteri."
+  },
+  "Enter {value} characters.": {
+    "plural": "value",
+    "one": "Inserisci {value} carattere.",
+    "other": "Inserisci {value} caratteri."
+  },
   "Entertainment": "Intrattenimento",
   "Entire Screen": "Schermo intero",
   "Entrance Sounds": "Suoni d'ingresso",
@@ -3359,7 +3387,11 @@
   "Show/hide media in chat, spoiler content": "Mostra/nascondi i contenuti multimediali in chat, contenuti spoiler",
   "Showing": "Visualizzati",
   "Showing 1 member": "Visualizzando 1 membro",
-  "Showing {n} members": {"plural": "n", "one": "Visualizzando {n} membro", "other": "Visualizzando {n} membri"},
+  "Showing {n} members": {
+    "plural": "n",
+    "one": "Visualizzando {n} membro",
+    "other": "Visualizzando {n} membri"
+  },
   "Shows a notice every time the overlay opens to let you know that the overlay is now active.": "Mostra un avviso ogni volta che l'overlay si apre per farti sapere che l'overlay ora è attivo.",
   "Shows a red badge on the app icon when you have unread messages: the number of mentions and direct messages, or a dot for other unread messages.": "Mostra un badge rosso sull'icona dell'app quando hai messaggi non letti: il numero di menzioni e messaggi diretti, oppure un puntino per gli altri messaggi non letti.",
   "Shows other Qucord users a Qucord badge on your profile, with how long you've used Qucord and whether you're on it now (not while you're Invisible), and shows you theirs. While on, Qucord tells Qucord's registry server every few minutes that you're using it, and asks it about the profiles you open; the server sees your IP address and a hash of your user ID, which anyone who knows your ID can work out. While off, Qucord doesn't contact it at all.": "Mostra agli altri utenti di Qucord un badge Qucord sul tuo profilo, con da quanto tempo usi Qucord e se lo stai usando adesso (non quando sei invisibile), e ti mostra i loro. Quando è attivo, Qucord comunica ogni pochi minuti al server di registro di Qucord che lo stai usando e gli chiede dei profili che apri; il server vede il tuo indirizzo IP e un hash del tuo ID utente, che chiunque conosca il tuo ID può calcolare. Quando è disattivo, Qucord non lo contatta affatto.",
@@ -3382,9 +3414,21 @@
   "Slowmode": "Slowmode",
   "Slowmode Immune": "Immune a Slowmode",
   "Slowmode is enabled.": "Lo Slowmode è attivo.",
-  "Slowmode is enabled. Members can send one message every {hours} hours": {"plural": "hours", "one": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {hours} ora", "other": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {hours} ore"},
-  "Slowmode is enabled. Members can send one message every {minutes} minutes": {"plural": "minutes", "one": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {minutes} minuto", "other": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {minutes} minuti"},
-  "Slowmode is enabled. Members can send one message every {seconds} seconds.": {"plural": "seconds", "one": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {seconds} secondo.", "other": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {seconds} secondi."},
+  "Slowmode is enabled. Members can send one message every {hours} hours": {
+    "plural": "hours",
+    "one": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {hours} ora",
+    "other": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {hours} ore"
+  },
+  "Slowmode is enabled. Members can send one message every {minutes} minutes": {
+    "plural": "minutes",
+    "one": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {minutes} minuto",
+    "other": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {minutes} minuti"
+  },
+  "Slowmode is enabled. Members can send one message every {seconds} seconds.": {
+    "plural": "seconds",
+    "one": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {seconds} secondo.",
+    "other": "È attivo lo Slowmode. I membri possono inviare un messaggio ogni {seconds} secondi."
+  },
   "Slowmode: {n} s": "Modalità lenta: {n} s",
   "Slurs": "Insulti discriminatori",
   "Small Avatars": "Avatar piccoli",
@@ -3744,8 +3788,16 @@
   "This run's log, and the one before it.": "Il registro di questa esecuzione e quello precedente.",
   "This server is currently full.": "Questo server è momentaneamente al completo.",
   "This server is currently full. Please try again later.": "Questo server è momentaneamente al completo. Riprova più tardi.",
-  "This server needs {needed} more Boost to keep these perks: {perks}": {"plural": "needed", "one": "Questo server ha bisogno di {needed} altro potenziamento per mantenere questi benefici: {perks}", "other": "Questo server ha bisogno di altri {needed} potenziamenti per mantenere questi benefici: {perks}"},
-  "This server needs {needed} more Boosts to keep these perks: {perks}": {"plural": "needed", "one": "Questo server ha bisogno di {needed} altro potenziamento per mantenere questi benefici: {perks}", "other": "Questo server ha bisogno di altri {needed} potenziamenti per mantenere questi benefici: {perks}"},
+  "This server needs {needed} more Boost to keep these perks: {perks}": {
+    "plural": "needed",
+    "one": "Questo server ha bisogno di {needed} altro potenziamento per mantenere questi benefici: {perks}",
+    "other": "Questo server ha bisogno di altri {needed} potenziamenti per mantenere questi benefici: {perks}"
+  },
+  "This server needs {needed} more Boosts to keep these perks: {perks}": {
+    "plural": "needed",
+    "one": "Questo server ha bisogno di {needed} altro potenziamento per mantenere questi benefici: {perks}",
+    "other": "Questo server ha bisogno di altri {needed} potenziamenti per mantenere questi benefici: {perks}"
+  },
   "This server's requirements have changed. Please close this and try again.": "I requisiti di questo server sono cambiati. Chiudi e riprova.",
   "This sticker is from": "Questa adesivo proviene da",
   "This sticker is from a server that is either invite-only or unavailable.": "Questo adesivo proviene da un server accessibile solo su invito o non disponibile.",
@@ -3757,7 +3809,11 @@
   "This template has unsynced changes.": "Questo modello ha modifiche non sincronizzate.",
   "This video is no longer available.": "Questo video non è più disponibile.",
   "This week": "Questa settimana",
-  "This will clear {count} incoming friend requests. The {count} users who sent them won't be informed.": {"plural": "count", "one": "Verrà cancellata {count} richiesta di amicizia in arrivo. L'utente che l'ha inviata non verrà informato.", "other": "Verranno cancellate {count} richieste di amicizia in arrivo. I {count} utenti che le hanno inviate non verranno informati."},
+  "This will clear {count} incoming friend requests. The {count} users who sent them won't be informed.": {
+    "plural": "count",
+    "one": "Verrà cancellata {count} richiesta di amicizia in arrivo. L'utente che l'ha inviata non verrà informato.",
+    "other": "Verranno cancellate {count} richieste di amicizia in arrivo. I {count} utenti che le hanno inviate non verranno informati."
+  },
   "This will close the poll immediately and reveal the results.": "Questo chiuderà subito il sondaggio e mostrerà i risultati.",
   "This will determine whether members who have not explicitly set their notification settings receive a notification for every message sent in this server or not.": "Questa opzione decide l'azione predefinita per le notifiche del server per gli utenti che non le hanno configurate.",
   "This will mark all your unmuted channels as read. Are you sure you want to continue?": "Così contrassegnerai tutti i canali non silenziati come già letti. Sei sicuro di voler procedere?",
@@ -4278,7 +4334,11 @@
   "You broke the rules for [{description}].": "Hai violato le regole per [{description}].",
   "You can add 1 more person.": "Puoi aggiungere ancora 1 persona.",
   "You can add friends with their Discord usernames.": "Puoi aggiungere gli amici con il loro nome utente Discord.",
-  "You can add {n} more people.": {"plural": "n", "one": "Puoi aggiungere ancora 1 persona.", "other": "Puoi aggiungere ancora {n} persone."},
+  "You can add {n} more people.": {
+    "plural": "n",
+    "one": "Puoi aggiungere ancora 1 persona.",
+    "other": "Puoi aggiungere ancora {n} persone."
+  },
   "You can both hear each other": "Entrambi potete sentirvi a vicenda",
   "You can give other people permission to create events in ": "Puoi dare ad altre persone il permesso di creare eventi in ",
   "You can not chat, reply, react, or join voice channels during timeout.": "Non puoi usare la chat, rispondere, reagire o unirti ai canali vocali mentre sei in Time out.",
@@ -4356,21 +4416,45 @@
   "You sure you want to remove this pinned message?": "Sei sicuro di voler togliere il messaggio attaccato?",
   "You were in a voice channel last time you left Qucord.": "Eri in un canale vocale l'ultima volta che sei uscito da Qucord.",
   "You will also receive the {role1} and {role2} roles.": "Riceverai anche i ruoli {role1} e {role2}.",
-  "You will also receive the {role1}, {role2}, and {count} other role.": {"plural": "count", "one": "Riceverai anche i ruoli {role1}, {role2} e {count} altro ruolo.", "other": "Riceverai anche i ruoli {role1}, {role2} e altri {count} ruoli."},
-  "You will also receive the {role1}, {role2}, and {count} other roles.": {"plural": "count", "one": "Riceverai anche i ruoli {role1}, {role2} e {count} altro ruolo.", "other": "Riceverai anche i ruoli {role1}, {role2} e altri {count} ruoli."},
+  "You will also receive the {role1}, {role2}, and {count} other role.": {
+    "plural": "count",
+    "one": "Riceverai anche i ruoli {role1}, {role2} e {count} altro ruolo.",
+    "other": "Riceverai anche i ruoli {role1}, {role2} e altri {count} ruoli."
+  },
+  "You will also receive the {role1}, {role2}, and {count} other roles.": {
+    "plural": "count",
+    "one": "Riceverai anche i ruoli {role1}, {role2} e {count} altro ruolo.",
+    "other": "Riceverai anche i ruoli {role1}, {role2} e altri {count} ruoli."
+  },
   "You will also receive the {role} role.": "Riceverai anche il ruolo {role}.",
   "You will appear offline": "Risulterai offline",
   "You will be able to hear each other": "Sarete in grado di sentirvi a vicenda",
   "You will be added to {channel1} and {channel2}.": "Verrai aggiunto/a a {channel1} e {channel2}.",
-  "You will be added to {channel1}, {channel2}, and {count} other.": {"plural": "count", "one": "Verrai aggiunto/a a {channel1}, {channel2} e {count} altro.", "other": "Verrai aggiunto/a a {channel1}, {channel2} e {count} altri."},
-  "You will be added to {channel1}, {channel2}, and {count} others.": {"plural": "count", "one": "Verrai aggiunto/a a {channel1}, {channel2} e {count} altro.", "other": "Verrai aggiunto/a a {channel1}, {channel2} e {count} altri."},
+  "You will be added to {channel1}, {channel2}, and {count} other.": {
+    "plural": "count",
+    "one": "Verrai aggiunto/a a {channel1}, {channel2} e {count} altro.",
+    "other": "Verrai aggiunto/a a {channel1}, {channel2} e {count} altri."
+  },
+  "You will be added to {channel1}, {channel2}, and {count} others.": {
+    "plural": "count",
+    "one": "Verrai aggiunto/a a {channel1}, {channel2} e {count} altro.",
+    "other": "Verrai aggiunto/a a {channel1}, {channel2} e {count} altri."
+  },
   "You will be added to {channel}.": "Verrai aggiunto/a a {channel}.",
   "You will immediately lose access to your Custom Invite Link, but the URL will be reserved for you for 30 days.": "Perderai immediatamente l'accesso al tuo link d'invito personalizzato, ma l'URL resterà riservato per te per 30 giorni.",
   "You will no longer be able to access features of the \"{platform}\" connection on your Discord account. You will also be removed from servers that require it.": "Non potrai più accedere alle funzionalità consentite dal collegamento del tuo account Discord con \"{platform}\". Inoltre, sarai rimosso dai server che richiedono tale collegamento.",
   "You will not receive desktop notifications": "Non riceverai notifiche sul desktop",
   "You will receive the {role1} and {role2} roles.": "Riceverai i ruoli {role1} e {role2}.",
-  "You will receive the {role1}, {role2}, and {count} other role.": {"plural": "count", "one": "Riceverai i ruoli {role1}, {role2} e {count} altro ruolo.", "other": "Riceverai i ruoli {role1}, {role2} e altri {count} ruoli."},
-  "You will receive the {role1}, {role2}, and {count} other roles.": {"plural": "count", "one": "Riceverai i ruoli {role1}, {role2} e {count} altro ruolo.", "other": "Riceverai i ruoli {role1}, {role2} e altri {count} ruoli."},
+  "You will receive the {role1}, {role2}, and {count} other role.": {
+    "plural": "count",
+    "one": "Riceverai i ruoli {role1}, {role2} e {count} altro ruolo.",
+    "other": "Riceverai i ruoli {role1}, {role2} e altri {count} ruoli."
+  },
+  "You will receive the {role1}, {role2}, and {count} other roles.": {
+    "plural": "count",
+    "one": "Riceverai i ruoli {role1}, {role2} e {count} altro ruolo.",
+    "other": "Riceverai i ruoli {role1}, {role2} e altri {count} ruoli."
+  },
   "You will receive the {role} role.": "Riceverai il ruolo {role}.",
   "You won't be able to rejoin this server unless you are re-invited.": "Non potrai rientrare in questo server a meno che tu non venga invitato di nuovo.",
   "You'll be muted and deafened in your voice session during Mic Testing.": "Sia le cuffie che il microfono verranno disattivati nella sessione vocale a cui stai partecipando durante il test del microfono.",
@@ -4569,7 +4653,11 @@
   "in a year": "tra un anno",
   "in an hour": "tra un'ora",
   "in {guildName}": "in {guildName}",
-  "in {n} days": {"plural": "n", "one": "Tra {n} giorno", "other": "Tra {n} giorni"},
+  "in {n} days": {
+    "plural": "n",
+    "one": "Tra {n} giorno",
+    "other": "Tra {n} giorni"
+  },
   "in {n} hours": "tra {n} ore",
   "in {n} minutes": "tra {n} minuti",
   "in {n} months": "tra {n} mesi",
@@ -4641,27 +4729,90 @@
   "{a}, {b} and {c}": "{a}, {b} e{c}",
   "{boostCount} Server Boosts + {percentageOff}% off": "{boostCount} potenziamenti server + {percentageOff}% di sconto",
   "{boosts} (Level {level})": "{boosts} (livello {level})",
-  "{boosts} Boosts": {"plural": "boosts", "one": "{boosts} potenziamento", "other": "{boosts} potenziamenti"},
+  "{boosts} Boosts": {
+    "plural": "boosts",
+    "one": "{boosts} potenziamento",
+    "other": "{boosts} potenziamenti"
+  },
   "{boosts}/{goal} Boosts": "{boosts}/{goal} potenziamenti",
-  "{cost} Boost": {"plural": "cost", "one": "{cost} potenziamento", "other": "{cost} potenziamenti"},
-  "{cost} Boosts": {"plural": "cost", "one": "{cost} potenziamento", "other": "{cost} potenziamenti"},
-  "{cost}+ Boost": {"plural": "cost", "one": "{cost}+ potenziamento", "other": "{cost}+ potenziamenti"},
-  "{cost}+ Boosts": {"plural": "cost", "one": "{cost}+ potenziamento", "other": "{cost}+ potenziamenti"},
-  "{count} Messages": {"plural": "count", "one": "{count} messaggio", "other": "{count} messaggi"},
-  "{count} blocked messages": {"plural": "count", "=0": "Nessun messaggio bloccato", "one": "{count} messaggio bloccato", "other": "{count} messaggi bloccati"},
-  "{count} ignored messages": {"plural": "count", "=0": "Nessun messaggio ignorato", "one": "{count} messaggio ignorato", "other": "{count} messaggi ignorati"},
+  "{cost} Boost": {
+    "plural": "cost",
+    "one": "{cost} potenziamento",
+    "other": "{cost} potenziamenti"
+  },
+  "{cost} Boosts": {
+    "plural": "cost",
+    "one": "{cost} potenziamento",
+    "other": "{cost} potenziamenti"
+  },
+  "{cost}+ Boost": {
+    "plural": "cost",
+    "one": "{cost}+ potenziamento",
+    "other": "{cost}+ potenziamenti"
+  },
+  "{cost}+ Boosts": {
+    "plural": "cost",
+    "one": "{cost}+ potenziamento",
+    "other": "{cost}+ potenziamenti"
+  },
+  "{count} Messages": {
+    "plural": "count",
+    "one": "{count} messaggio",
+    "other": "{count} messaggi"
+  },
+  "{count} blocked messages": {
+    "plural": "count",
+    "=0": "Nessun messaggio bloccato",
+    "one": "{count} messaggio bloccato",
+    "other": "{count} messaggi bloccati"
+  },
+  "{count} ignored messages": {
+    "plural": "count",
+    "=0": "Nessun messaggio ignorato",
+    "one": "{count} messaggio ignorato",
+    "other": "{count} messaggi ignorati"
+  },
   "{count} joined threads": "Fai parte di {count} thread",
-  "{count} messages removed from a suspended account.": {"plural": "count", "=0": "Nessun messaggio rimosso da un account sospeso.", "one": "Un messaggio rimosso da un account sospeso.", "other": "Alcuni messaggi rimossi da un account sospeso."},
-  "{count} new messages since {time}": {"plural": "count", "one": "{count} nuovo messaggio dalle {time}", "other": "{count} nuovi messaggi dalle {time}"},
-  "{count} new messages since {time} on {date}": {"plural": "count", "one": "{count} nuovo messaggio dalle {time} del giorno {date}", "other": "{count} nuovi messaggi dalle {time} del giorno {date}"},
+  "{count} messages removed from a suspended account.": {
+    "plural": "count",
+    "=0": "Nessun messaggio rimosso da un account sospeso.",
+    "one": "Un messaggio rimosso da un account sospeso.",
+    "other": "Alcuni messaggi rimossi da un account sospeso."
+  },
+  "{count} new messages since {time}": {
+    "plural": "count",
+    "one": "{count} nuovo messaggio dalle {time}",
+    "other": "{count} nuovi messaggi dalle {time}"
+  },
+  "{count} new messages since {time} on {date}": {
+    "plural": "count",
+    "one": "{count} nuovo messaggio dalle {time} del giorno {date}",
+    "other": "{count} nuovi messaggi dalle {time} del giorno {date}"
+  },
   "{count} other active threads": "Altri {count} thread attivi",
-  "{count} others": {"plural": "count", "one": "{count} altro", "other": "{count} altri"},
-  "{count} others in voice": {"plural": "count", "one": "{count} altro in chat vocale", "other": "altri {count} in chat vocale"},
+  "{count} others": {
+    "plural": "count",
+    "one": "{count} altro",
+    "other": "{count} altri"
+  },
+  "{count} others in voice": {
+    "plural": "count",
+    "one": "{count} altro in chat vocale",
+    "other": "altri {count} in chat vocale"
+  },
   "{count}+ new messages since {time}": "Oltre {count} nuovi messaggi dalle {time}",
   "{count}+ new messages since {time} on {date}": "Oltre {count} nuovi messaggi dalle {time} del giorno {date}",
   "{date} at {time}": "{date} alle ore {time}",
-  "{days} days": {"plural": "days", "one": "{days} giorno", "other": "{days} giorni"},
-  "{days} days to {nextBadgeName}": {"plural": "days", "one": "{days} giorno a {nextBadgeName}", "other": "{days} giorni a {nextBadgeName}"},
+  "{days} days": {
+    "plural": "days",
+    "one": "{days} giorno",
+    "other": "{days} giorni"
+  },
+  "{days} days to {nextBadgeName}": {
+    "plural": "days",
+    "one": "{days} giorno a {nextBadgeName}",
+    "other": "{days} giorni a {nextBadgeName}"
+  },
   "{days}d ago": "{days}g fa",
   "{day} at {time}": "{day} alle ore {time}",
   "{defaultDeviceName} ({deviceName})": "{defaultDeviceName} ({deviceName})",
@@ -4671,28 +4822,56 @@
   "{first}, {second}": "{first}, {second}",
   "{first}, {second} and others": "{first}, {second} e altri",
   "{free} of {slots} slots available": "Disponibilità: {free} di {slots} slot",
-  "{hours} hours": {"plural": "hours", "one": "{hours} ora", "other": "{hours} ore"},
+  "{hours} hours": {
+    "plural": "hours",
+    "one": "{hours} ora",
+    "other": "{hours} ore"
+  },
   "{hours}h Marathon": "maratona di {hours} h",
   "{hours}h ago": "{hours}h fa",
-  "{h} hours": {"plural": "h", "one": "{h} ora", "other": "{h} ore"},
+  "{h} hours": {
+    "plural": "h",
+    "one": "{h} ora",
+    "other": "{h} ore"
+  },
   "{h}h ago": "{h}h fa",
   "{key}: {new}": "{key}: {new}",
   "{key}: {old} → none": "{key}: {old} → nessuno",
   "{key}: {old} → {new}": "{key}: {old} → {new}",
   "{label} — {n} slots available": "{label} — {n} slot disponibili",
-  "{lines} lines": {"plural": "lines", "one": "{lines} riga", "other": "{lines} righe"},
+  "{lines} lines": {
+    "plural": "lines",
+    "one": "{lines} riga",
+    "other": "{lines} righe"
+  },
   "{memberCount} people in common": "{memberCount} persone in comune",
   "{membersOnline} Online": "Online: {membersOnline}",
   "{members} Members": "{members} membri",
   "{mins}m ago": "{mins}m fa",
-  "{minutes} minutes": {"plural": "minutes", "one": "{minutes} minuto", "other": "{minutes} minuti"},
-  "{months} months to {nextBadgeName}": {"plural": "months", "one": "{months} mese a {nextBadgeName}", "other": "{months} mesi a {nextBadgeName}"},
-  "{m} minutes": {"plural": "m", "one": "{m} minuto", "other": "{m} minuti"},
+  "{minutes} minutes": {
+    "plural": "minutes",
+    "one": "{minutes} minuto",
+    "other": "{minutes} minuti"
+  },
+  "{months} months to {nextBadgeName}": {
+    "plural": "months",
+    "one": "{months} mese a {nextBadgeName}",
+    "other": "{months} mesi a {nextBadgeName}"
+  },
+  "{m} minutes": {
+    "plural": "m",
+    "one": "{m} minuto",
+    "other": "{m} minuti"
+  },
   "{name1} and {name2} and 1 other person is here": "{name1}, {name2} e 1 altra persona sono qui",
   "{name1} and {name2} and {others} other people are here": "{name1}, {name2} e {others} utenti sono qui",
   "{name1} and {name2} are here": "{name1} e {name2} sono qui",
   "{names} and 1 other": "{names} e un altro",
-  "{names} and {k} others": {"plural": "k", "one": "{names} e {k} altro", "other": "{names} e altri {k}"},
+  "{names} and {k} others": {
+    "plural": "k",
+    "one": "{names} e {k} altro",
+    "other": "{names} e altri {k}"
+  },
   "{name}\nIn RAM with shared: {shared}\nReserved (commit): {commit}\nHandles: {handles}": "{name}\nIn RAM, con condivisa: {shared}\nRiservata (commit): {commit}\nHandle: {handles}",
   "{name} (disconnected)": "{name} (disconnesso)",
   "{name} (not in the call)": "{name} (non è in chiamata)",
@@ -4707,63 +4886,219 @@
   "{name} took back their friend request.": "{name} ha ritirato la richiesta di amicizia.",
   "{name}'s Shop": "Negozio di {name}",
   "{name}:": "{name}:",
-  "{n} Boosts": {"plural": "n", "one": "{n} potenziamento", "other": "{n} potenziamenti"},
-  "{n} Events": {"plural": "n", "one": "{n} evento", "other": "{n} eventi"},
+  "{n} Boosts": {
+    "plural": "n",
+    "one": "{n} potenziamento",
+    "other": "{n} potenziamenti"
+  },
+  "{n} Events": {
+    "plural": "n",
+    "one": "{n} evento",
+    "other": "{n} eventi"
+  },
   "{n} GB": "{n} GB",
   "{n} Interested": "{n} interessati",
-  "{n} Members": {"plural": "n", "one": "{n} Membro", "other": "{n} Membri"},
-  "{n} Messages ›": {"plural": "n", "one": "{n} messaggio ›", "other": "{n} messaggi ›"},
-  "{n} Month": {"plural": "n", "one": "{n} mese", "other": "{n} mesi"},
-  "{n} Months": {"plural": "n", "one": "{n} mese", "other": "{n} mesi"},
-  "{n} Mutual Friends": {"plural": "n", "one": "{n} amico in comune", "other": "{n} amici in comune"},
+  "{n} Members": {
+    "plural": "n",
+    "one": "{n} Membro",
+    "other": "{n} Membri"
+  },
+  "{n} Messages ›": {
+    "plural": "n",
+    "one": "{n} messaggio ›",
+    "other": "{n} messaggi ›"
+  },
+  "{n} Month": {
+    "plural": "n",
+    "one": "{n} mese",
+    "other": "{n} mesi"
+  },
+  "{n} Months": {
+    "plural": "n",
+    "one": "{n} mese",
+    "other": "{n} mesi"
+  },
+  "{n} Mutual Friends": {
+    "plural": "n",
+    "one": "{n} amico in comune",
+    "other": "{n} amici in comune"
+  },
   "{n} Mutual Servers": "{n} server in comune",
   "{n} Online": "{n} online",
-  "{n} People": {"plural": "n", "one": "{n} Persona", "other": "{n} Persone"},
-  "{n} Permission enabled": {"plural": "n", "one": "{n} permesso attivato", "other": "{n} permessi attivati"},
-  "{n} Permissions enabled": {"plural": "n", "one": "{n} permesso attivato", "other": "{n} permessi attivati"},
-  "{n} Year": {"plural": "n", "one": "{n} anno", "other": "{n} anni"},
-  "{n} Years": {"plural": "n", "one": "{n} anno", "other": "{n} anni"},
+  "{n} People": {
+    "plural": "n",
+    "one": "{n} Persona",
+    "other": "{n} Persone"
+  },
+  "{n} Permission enabled": {
+    "plural": "n",
+    "one": "{n} permesso attivato",
+    "other": "{n} permessi attivati"
+  },
+  "{n} Permissions enabled": {
+    "plural": "n",
+    "one": "{n} permesso attivato",
+    "other": "{n} permessi attivati"
+  },
+  "{n} Year": {
+    "plural": "n",
+    "one": "{n} anno",
+    "other": "{n} anni"
+  },
+  "{n} Years": {
+    "plural": "n",
+    "one": "{n} anno",
+    "other": "{n} anni"
+  },
   "{n} accounts": "{n} account",
   "{n} attachment(s)": "{n} allegato/i",
   "{n} bytes": "{n} byte",
-  "{n} channels": {"plural": "n", "one": "{n} canale", "other": "{n} canali"},
-  "{n} connection": {"plural": "n", "one": "{n} collegamento", "other": "{n} collegamenti"},
-  "{n} connections": {"plural": "n", "one": "{n} collegamento", "other": "{n} collegamenti"},
-  "{n} day ago": {"plural": "n", "one": "{n} giorno fa", "other": "{n} giorni fa"},
-  "{n} days ago": {"plural": "n", "one": "{n} giorno fa", "other": "{n} giorni fa"},
-  "{n} device": {"plural": "n", "one": "{n} dispositivo", "other": "{n} dispositivi"},
-  "{n} devices": {"plural": "n", "one": "{n} dispositivo", "other": "{n} dispositivi"},
-  "{n} hour ago": {"plural": "n", "one": "{n} ora fa", "other": "{n} ore fa"},
-  "{n} hours ago": {"plural": "n", "one": "{n} ora fa", "other": "{n} ore fa"},
-  "{n} hr ago": {"plural": "n", "one": "{n} ora fa", "other": "{n} ore fa"},
-  "{n} hrs ago": {"plural": "n", "one": "{n} ora fa", "other": "{n} ore fa"},
+  "{n} channels": {
+    "plural": "n",
+    "one": "{n} canale",
+    "other": "{n} canali"
+  },
+  "{n} connection": {
+    "plural": "n",
+    "one": "{n} collegamento",
+    "other": "{n} collegamenti"
+  },
+  "{n} connections": {
+    "plural": "n",
+    "one": "{n} collegamento",
+    "other": "{n} collegamenti"
+  },
+  "{n} day ago": {
+    "plural": "n",
+    "one": "{n} giorno fa",
+    "other": "{n} giorni fa"
+  },
+  "{n} days ago": {
+    "plural": "n",
+    "one": "{n} giorno fa",
+    "other": "{n} giorni fa"
+  },
+  "{n} device": {
+    "plural": "n",
+    "one": "{n} dispositivo",
+    "other": "{n} dispositivi"
+  },
+  "{n} devices": {
+    "plural": "n",
+    "one": "{n} dispositivo",
+    "other": "{n} dispositivi"
+  },
+  "{n} hour ago": {
+    "plural": "n",
+    "one": "{n} ora fa",
+    "other": "{n} ore fa"
+  },
+  "{n} hours ago": {
+    "plural": "n",
+    "one": "{n} ora fa",
+    "other": "{n} ore fa"
+  },
+  "{n} hr ago": {
+    "plural": "n",
+    "one": "{n} ora fa",
+    "other": "{n} ore fa"
+  },
+  "{n} hrs ago": {
+    "plural": "n",
+    "one": "{n} ora fa",
+    "other": "{n} ore fa"
+  },
   "{n} member not seen for {days} day and without a role will be kicked. They can join again with a new invite.": "{n} membro non visto da {days} giorno e senza ruolo verrà espulso. Potrà rientrare con un nuovo invito.",
   "{n} member not seen for {days} days and without a role will be kicked. They can join again with a new invite.": "{n} membro non visto da {days} giorni e senza ruolo verrà espulso. Potrà rientrare con un nuovo invito.",
   "{n} members not seen for {days} day and without a role will be kicked. They can join again with a new invite.": "{n} membri non visti da {days} giorno e senza ruolo verranno espulsi. Potranno rientrare con un nuovo invito.",
   "{n} members not seen for {days} days and without a role will be kicked. They can join again with a new invite.": "{n} membri non visti da {days} giorni e senza ruolo verranno espulsi. Potranno rientrare con un nuovo invito.",
-  "{n} min ago": {"plural": "n", "one": "{n} minuto fa", "other": "{n} minuti fa"},
-  "{n} mins ago": {"plural": "n", "one": "{n} minuto fa", "other": "{n} minuti fa"},
-  "{n} minute ago": {"plural": "n", "one": "{n} minuto fa", "other": "{n} minuti fa"},
-  "{n} minutes": {"plural": "n", "one": "{n} minuto", "other": "{n} minuti"},
-  "{n} minutes ago": {"plural": "n", "one": "{n} minuto fa", "other": "{n} minuti fa"},
-  "{n} month ago": {"plural": "n", "one": "{n} mese fa", "other": "{n} mesi fa"},
-  "{n} months ago": {"plural": "n", "one": "{n} mese fa", "other": "{n} mesi fa"},
-  "{n} more friends, groups or servers are gone.": {"plural": "n", "one": "{n} altro amico, gruppo o server è sparito.", "other": "Altri {n} amici, gruppi o server sono spariti."},
+  "{n} min ago": {
+    "plural": "n",
+    "one": "{n} minuto fa",
+    "other": "{n} minuti fa"
+  },
+  "{n} mins ago": {
+    "plural": "n",
+    "one": "{n} minuto fa",
+    "other": "{n} minuti fa"
+  },
+  "{n} minute ago": {
+    "plural": "n",
+    "one": "{n} minuto fa",
+    "other": "{n} minuti fa"
+  },
+  "{n} minutes": {
+    "plural": "n",
+    "one": "{n} minuto",
+    "other": "{n} minuti"
+  },
+  "{n} minutes ago": {
+    "plural": "n",
+    "one": "{n} minuto fa",
+    "other": "{n} minuti fa"
+  },
+  "{n} month ago": {
+    "plural": "n",
+    "one": "{n} mese fa",
+    "other": "{n} mesi fa"
+  },
+  "{n} months ago": {
+    "plural": "n",
+    "one": "{n} mese fa",
+    "other": "{n} mesi fa"
+  },
+  "{n} more friends, groups or servers are gone.": {
+    "plural": "n",
+    "one": "{n} altro amico, gruppo o server è sparito.",
+    "other": "Altri {n} amici, gruppi o server sono spariti."
+  },
   "{n} non-video participant hidden": "{n} partecipante senza video nascosto",
   "{n} non-video participants hidden": "{n} partecipanti senza video nascosti",
   "{n} online": "{n} online",
   "{n} people are in voice": "{n} persone sono in chat vocale",
-  "{n} people are interested": {"plural": "n", "one": "{n} persona ha mostrato interesse", "other": "{n} persone hanno mostrato interesse"},
-  "{n} second ago": {"plural": "n", "one": "{n} secondo fa", "other": "{n} secondi fa"},
-  "{n} seconds ago": {"plural": "n", "one": "{n} secondo fa", "other": "{n} secondi fa"},
+  "{n} people are interested": {
+    "plural": "n",
+    "one": "{n} persona ha mostrato interesse",
+    "other": "{n} persone hanno mostrato interesse"
+  },
+  "{n} second ago": {
+    "plural": "n",
+    "one": "{n} secondo fa",
+    "other": "{n} secondi fa"
+  },
+  "{n} seconds ago": {
+    "plural": "n",
+    "one": "{n} secondo fa",
+    "other": "{n} secondi fa"
+  },
   "{n} servers": "{n} server",
-  "{n} users": {"plural": "n", "one": "{n} utente", "other": "{n} utenti"},
+  "{n} users": {
+    "plural": "n",
+    "one": "{n} utente",
+    "other": "{n} utenti"
+  },
   "{n} variables couldn't be translated": "{n} variabili non sono state tradotte",
   "{n} webhooks": "{n} webhook",
-  "{n} week ago": {"plural": "n", "one": "{n} settimana fa", "other": "{n} settimane fa"},
-  "{n} weeks ago": {"plural": "n", "one": "la scorsa settimana", "other": "{n} settimane fa"},
-  "{n} year ago": {"plural": "n", "one": "{n} anno fa", "other": "{n} anni fa"},
-  "{n} years ago": {"plural": "n", "one": "{n} anno fa", "other": "{n} anni fa"},
+  "{n} week ago": {
+    "plural": "n",
+    "one": "{n} settimana fa",
+    "other": "{n} settimane fa"
+  },
+  "{n} weeks ago": {
+    "plural": "n",
+    "one": "la scorsa settimana",
+    "other": "{n} settimane fa"
+  },
+  "{n} year ago": {
+    "plural": "n",
+    "one": "{n} anno fa",
+    "other": "{n} anni fa"
+  },
+  "{n} years ago": {
+    "plural": "n",
+    "one": "{n} anno fa",
+    "other": "{n} anni fa"
+  },
   "{n} × {name}": "{n} × {name}",
   "{n}-day streak\nPlayed {n} days in a row": "Serie di {n} giorni\nHa giocato per {n} giorni di fila",
   "{n}d": "{n}g",
@@ -4797,8 +5132,17 @@
   "{title} costs {cost} and this server has {available} available. It needs {missing} more Boosts before {title} can be enabled.": "{title} costa {cost} e questo server ne ha {available} disponibili. Servono ancora {missing} potenziamenti prima di poter attivare {title}.",
   "{title} enabled!": "{title} attivato!",
   "{title} is disabled. Its Boosts are available again.": "{title} è disattivato. I suoi potenziamenti sono di nuovo disponibili.",
-  "{total} Results": {"plural": "total", "=0": "Nessun risultato", "one": "{total} risultato", "other": "{total} risultati"},
-  "{total} votes": {"plural": "total", "one": "{total} voto", "other": "{total} voti"},
+  "{total} Results": {
+    "plural": "total",
+    "=0": "Nessun risultato",
+    "one": "{total} risultato",
+    "other": "{total} risultati"
+  },
+  "{total} votes": {
+    "plural": "total",
+    "one": "{total} voto",
+    "other": "{total} voti"
+  },
   "{track}\nby {artist}": "{track}\ndi {artist}",
   "{username} blocked": "{username} bloccati",
   "{username} ignored": "Utente {username} ignorato",
@@ -4830,5 +5174,38 @@
   "’s poll ": "ha chiuso il sondaggio ",
   "• enter to": "• invio per",
   "⏰ Reminder Due": "⏰ Promemoria",
-  "✗ denies a permission, / leaves it to the server's role settings, ✓ allows it.": "✗ nega un'autorizzazione, / la lascia alle impostazioni dei ruoli del server, ✓ la consente."
+  "✗ denies a permission, / leaves it to the server's role settings, ✓ allows it.": "✗ nega un'autorizzazione, / la lascia alle impostazioni dei ruoli del server, ✓ la consente.",
+  "Two-factor authentication": "Autenticazione a due fattori",
+  "Verification": "Verifica",
+  "Log in with your Discord account": "Accedi con il tuo account Discord",
+  "Your password": "La tua password",
+  "Log In": "Accedi",
+  "Authenticator App": "App di autenticazione",
+  "SMS": "SMS",
+  "Backup Code": "Codice di backup",
+  "Enter the 6-digit code from your authenticator app.": "Inserisci il codice di 6 cifre dalla tua app di autenticazione.",
+  "Enter the 6-digit code we sent to your phone.": "Inserisci il codice di 6 cifre che ti abbiamo inviato sul telefono.",
+  "We'll text you a 6-digit code to confirm it's you.": "Ti invieremo un SMS con un codice di 6 cifre per confermare che sei tu.",
+  "Enter one of your 8-character backup codes.": "Inserisci uno dei tuoi codici di backup di 8 caratteri.",
+  "Resend code": "Invia di nuovo il codice",
+  "Send code": "Invia codice",
+  "Discord asked for a quick check before signing in.": "Discord ha chiesto una rapida verifica prima di accedere.",
+  "Checking?": "Verifica in corso?",
+  "Enter your email or phone number.": "Inserisci la tua email o il numero di telefono.",
+  "Enter your password.": "Inserisci la tua password.",
+  "Enter the code from your app or backup codes.": "Inserisci il codice dalla tua app o uno dei codici di backup.",
+  "Login or password is invalid.": "Email o password non validi.",
+  "New login location detected. Open the link Discord emailed you, then log in again.": "Rilevato un accesso da una nuova posizione. Apri il link che Discord ti ha inviato via email, poi accedi di nuovo.",
+  "Discord requires a password reset for this account. Reset it at discord.com, then log in again.": "Discord richiede il reset della password per questo account. Reimpostala su discord.com, poi accedi di nuovo.",
+  "That code was not accepted. Check it and try again.": "Codice non accettato. Controllalo e riprova.",
+  "This sign-in took too long. Enter your password again.": "L'accesso ha impiegato troppo tempo. Inserisci di nuovo la password.",
+  "Discord asked for another verification after the first one. Wait a moment and try again.": "Discord ha chiesto un'altra verifica dopo la prima. Aspetta un momento e riprova.",
+  "This account only allows a security key or passkey here. Use the QR code or Discord's web page instead.": "Questo account consente solo chiave di sicurezza o passkey. Usa il codice QR o la pagina web di Discord.",
+  "Discord wants an account step first, such as a new password. Finish it on Discord's web page, then log in again.": "Discord richiede prima un passaggio sull'account, ad esempio una nuova password. Completalo sulla pagina web di Discord, poi accedi di nuovo.",
+  "Discord asked for a verification this client cannot show. Use Discord's web page instead.": "Discord ha chiesto una verifica che questo client non pu? mostrare. Usa la pagina web di Discord.",
+  "Discord stopped this sign-in for account reasons. Check the official client.": "Discord ha bloccato questo accesso per motivi legati all'account. Controlla il client ufficiale.",
+  "Discord blocked this request. Wait before trying again.": "Discord ha bloccato la richiesta. Aspetta prima di riprovare.",
+  "Could not reach Discord. Check your connection and try again.": "Impossibile raggiungere Discord. Controlla la connessione e riprova.",
+  "Discord sent a sign-in response Qucord does not understand.": "Discord ha inviato una risposta di accesso che Qucord non comprende.",
+  "Qucord": "Qucord"
 }

@@ -701,15 +701,96 @@ fn opus_encoder() -> Result<Encoder, &'static str> {
 
 /// A gap between media ticks from which the call starts over instead of catching up.
 const STALL: Duration = Duration::from_millis(300);
+/// Qucord: undecrypted voice packets kept briefly while the key for their epoch is on
+/// its way (a DAVE transition, or a member whose key package is still being processed).
+const PENDING_AUDIO_MAX: usize = 96;
+const PENDING_AUDIO_TTL: Duration = Duration::from_millis(600);
+
+/// A bounded retry queue for packets that arrived a moment before DAVE could decrypt
+/// them. Without it every such packet was lost: a new member's first words, or the
+/// speech spanning a member change, were silent until the next key transition.
+#[derive(Default)]
+struct PendingAudio {
+    packets: std::collections::VecDeque<(Instant, u64, u32, u16, Vec<u8>)>,
+}
+impl PendingAudio {
+    fn push(&mut self, now: Instant, user: u64, ssrc: u32, sequence: u16, payload: &[u8]) {
+        if payload == davey::OPUS_SILENCE_PACKET || payload.is_empty() {
+            return;
+        }
+        self.expire(now);
+        if self.packets.len() >= PENDING_AUDIO_MAX
+            || self.packets.iter().any(|(_, known, ssrc_known, seq, _)| {
+                *known == user && *ssrc_known == ssrc && *seq == sequence
+            })
+        {
+            return;
+        }
+        self.packets.push_back((now, user, ssrc, sequence, payload.to_vec()));
+    }
+    /// A packet whose SSRC has not been announced yet (user 0): kept until the
+    /// speaking or client-connect event names its speaker, within the same
+    /// bounds as a packet waiting for its key.
+    fn push_unknown(&mut self, now: Instant, ssrc: u32, sequence: u16, payload: &[u8]) {
+        self.push(now, 0, ssrc, sequence, payload);
+    }
+    fn expire(&mut self, now: Instant) {
+        while let Some((at, ..)) = self.packets.front() {
+            if now.saturating_duration_since(*at) <= PENDING_AUDIO_TTL {
+                break;
+            }
+            self.packets.pop_front();
+        }
+    }
+    fn forget(&mut self, user: u64) {
+        self.packets.retain(|(_, known, ..)| *known != user);
+    }
+    fn clear(&mut self) {
+        self.packets.clear();
+    }
+    /// Retry the queue in arrival order. Packets whose key is still missing stay queued
+    /// (until `PENDING_AUDIO_TTL`); the rest join their speaker's reorder window with
+    /// their original sequence numbers.
+    fn retry(&mut self, now: Instant, dave: &mut Dave, mixer: &mut crate::mixer::Mixer) {
+        self.expire(now);
+        let mut remaining = std::collections::VecDeque::with_capacity(self.packets.len());
+        while let Some((at, user, ssrc, sequence, payload)) = self.packets.pop_front() {
+            // A packet that arrived before its speaker was announced finds them now.
+            let user = if user != 0 {
+                user
+            } else if let Some(found) = mixer.user(ssrc) {
+                found
+            } else {
+                remaining.push_back((at, user, ssrc, sequence, payload));
+                continue;
+            };
+            match dave.session.decrypt(user, davey::MediaType::AUDIO, &payload) {
+                Ok(opus) => {
+                    crate::health::count(&crate::health::RETRIED);
+                    mixer.push(ssrc, sequence, opus);
+                }
+                Err(_) => remaining.push_back((at, user, ssrc, sequence, payload)),
+            }
+        }
+        self.packets = remaining;
+    }
+}
 
 /// One datagram from the voice server: authenticate, decrypt (transport, then DAVE) and
 /// queue its Opus for the speaker it belongs to. Anything else is dropped.
+///
+/// Qucord: the SSRC-to-user lookup comes from the mixer, which remembers announcements
+/// even before DAVE knows the user; decryption is tried whenever the mixer knows who is
+/// speaking (not only while `dave.ready`), and a packet that cannot be decrypted yet is
+/// queued for a short retry instead of being discarded.
 fn receive_audio(
     packet: &[u8],
     length: usize,
     crypto: &Encryption,
     dave: &mut Dave,
     mixer: &mut crate::mixer::Mixer,
+    pending: &mut PendingAudio,
+    now: Instant,
     deafened: bool,
     // Qucord: arrivals are noted for the sender's bandwidth estimate while cameras are watched.
     arrivals: Option<&mut crate::transport_feedback::TransportFeedback>,
@@ -719,20 +800,31 @@ fn receive_audio(
     }
     let rtp = crypto.open(&packet[..length])?;
     if let (Some(arrivals), Some(sequence)) = (arrivals, rtp.transport_sequence) {
-        arrivals.receive(sequence, std::time::Instant::now());
+        arrivals.receive(sequence, now.into_std());
     }
     // Anything that is not Opus (camera video, its retransmissions, probes) goes back to
     // the caller.
     if rtp.payload_type != OPUS_PAYLOAD_TYPE {
         return Some(rtp);
     }
-    let user = mixer.user(rtp.ssrc)?;
-    if !dave.ready || !dave.contains(user) || deafened {
+    let Some(user) = mixer.user(rtp.ssrc) else {
+        // The speaker's SSRC hasn't been announced yet: hold the packet briefly
+        // so their first words aren't lost when the announcement is right behind.
+        if !deafened {
+            pending.push_unknown(now, rtp.ssrc, rtp.sequence, &rtp.payload);
+        }
+        return None;
+    };
+    if deafened {
         return None;
     }
-    let opus = dave.session.decrypt(user, davey::MediaType::AUDIO, &rtp.payload).ok()?;
-    crate::health::count(&crate::health::PACKETS);
-    mixer.push(rtp.ssrc, rtp.sequence, opus);
+    match dave.session.decrypt(user, davey::MediaType::AUDIO, &rtp.payload) {
+        Ok(opus) => {
+            crate::health::count(&crate::health::PACKETS);
+            mixer.push(rtp.ssrc, rtp.sequence, opus);
+        }
+        Err(_) => pending.push(now, user, rtp.ssrc, rtp.sequence, &rtp.payload),
+    }
     None
 }
 
@@ -792,6 +884,7 @@ pub(crate) async fn run(
     let mut video_sequence = u16::from_be_bytes([video_random[0], video_random[1]]);
     let mut rtx_sequence = u16::from_be_bytes([video_random[2], video_random[3]]);
     let mut mixer = crate::mixer::Mixer::default();
+    let mut pending = PendingAudio::default();
     let tls = tls_connector()?;
     emit(Status::Connecting);
     let mut ws = connect(
@@ -994,11 +1087,15 @@ pub(crate) async fn run(
                             continue;
                         }
                         let arrivals = receivers.has_sources().then_some(&mut transport_feedback);
-                        if let Some(rtp) = receive_audio(&packet, length, crypto, &mut dave, &mut mixer, deafened, arrivals) {
+                        if let Some(rtp) = receive_audio(&packet, length, crypto, &mut dave, &mut mixer, &mut pending, now, deafened, arrivals) {
                             receive_camera(rtp, &mut receivers, &mut dave, &mut decoders, &mut receive_reports);
                         }
                     }
                 }
+                // A DAVE transition processed since the last tick may have brought the
+                // key these packets were waiting for: let them into their reorder
+                // windows before this tick mixes.
+                pending.retry(now, &mut dave, &mut mixer);
                 health.tick(now.into());
                 if deadline.is_some_and(|d| now >= d) {
                     return Err(negotiation_timeout(heartbeat_ms.is_some(), udp.is_some(), encryption.is_some(), &dave, resuming));
@@ -1328,7 +1425,8 @@ pub(crate) async fn run(
                 }
                 let deafened = controls.borrow().deafened;
                 let arrivals = receivers.has_sources().then_some(&mut transport_feedback);
-                if let Some(rtp) = receive_audio(&packet, length, crypto, &mut dave, &mut mixer, deafened, arrivals) {
+                let now = Instant::now();
+                if let Some(rtp) = receive_audio(&packet, length, crypto, &mut dave, &mut mixer, &mut pending, now, deafened, arrivals) {
                     receive_camera(rtp, &mut receivers, &mut dave, &mut decoders, &mut receive_reports);
                 }
             }
@@ -1448,11 +1546,16 @@ pub(crate) async fn run(
                                 emit(Status::Securing);
                             }
                             // Speaking: maps another user's SSRC.
+                            // Qucord: the mapping is kept whatever DAVE knows yet; this event
+                            // can arrive before the roster or the member's key, and dropping
+                            // it here left that person silent for the whole call.
                             5 => {
                                 let user = id(data, "user_id")?;
-                                if user != credentials.user && dave.contains(user) {
+                                if user != credentials.user {
                                     let value = u32::try_from(number(data, "ssrc")?).map_err(|_| "Invalid voice SSRC")?;
-                                    mixer.announce(user, value)?;
+                                    if value != 0 {
+                                        mixer.announce(user, value);
+                                    }
                                 }
                             }
                             // Clients Connect
@@ -1483,6 +1586,7 @@ pub(crate) async fn run(
                             13 => {
                                 let user = id(data, "user_id")?;
                                 mixer.remove(user);
+                                pending.forget(user);
                                 receivers.remove(user);
                                 decoders.remove(&user);
                                 feeds.remove(user);
@@ -1560,6 +1664,7 @@ pub(crate) async fn run(
                                 speaking_now = false;
                                 silence = 0;
                                 resuming = false;
+                                pending.clear();
                                 if let Some(socket) = &udp {
                                     // What queued up before the drop proves nothing.
                                     while socket.try_recv(&mut packet).is_ok() {}
@@ -1569,11 +1674,11 @@ pub(crate) async fn run(
                             // Client connect with SSRCs (video-capable clients); only audio is used.
                             12 => {
                                 let user = id(data, "user_id")?;
-                                if user != credentials.user && dave.contains(user)
+                                if user != credentials.user
                                     && let Some(value) = data["audio_ssrc"].as_u64().and_then(|v| u32::try_from(v).ok())
                                     && value != 0
                                 {
-                                    mixer.announce(user, value)?;
+                                    mixer.announce(user, value);
                                 }
                                 // Their camera. (Nothing here may end the call: a camera that
                                 // cannot be shown is simply not shown.)
@@ -1681,6 +1786,37 @@ mod tests {
         let wants: Value = serde_json::from_str(&sink_wants(&[999, 1000])).unwrap();
         assert_eq!(wants, json!({"op":15,"d":{"999":0,"1000":0,"any":100}}));
         assert_eq!(sink_wants(&[999, 1000]), r#"{"op":15,"d":{"999":0,"1000":0,"any":100}}"#);
+    }
+    #[test]
+    fn undecryptable_audio_is_buffered_briefly_and_bounded() {
+        let now = Instant::now();
+        let mut pending = PendingAudio::default();
+        let mut dave = Dave::new(1, Some(2), 3).unwrap();
+        let mut mixer = crate::mixer::Mixer::default();
+        assert!(mixer.announce(2, 42));
+        for sequence in 0..200u16 {
+            pending.push(now, 2, 42, sequence, b"encrypted");
+        }
+        assert_eq!(pending.packets.len(), PENDING_AUDIO_MAX);
+        // Without a key the packets stay queued until the retry window ends...
+        pending.retry(now + Duration::from_millis(50), &mut dave, &mut mixer);
+        assert_eq!(pending.packets.len(), PENDING_AUDIO_MAX);
+        pending.retry(now + PENDING_AUDIO_TTL + Duration::from_millis(1), &mut dave, &mut mixer);
+        assert!(pending.packets.is_empty());
+        // A packet whose SSRC isn't announced yet waits too, then finds its speaker.
+        pending.push_unknown(now, 77, 5, b"early");
+        pending.retry(now, &mut dave, &mut mixer);
+        assert!(pending.packets.iter().any(|(_, user, ssrc, seq, _)| *user == 0 && *ssrc == 77 && *seq == 5));
+        assert!(mixer.announce(2, 77));
+        pending.retry(now, &mut dave, &mut mixer);
+        assert!(pending.packets.iter().any(|(_, user, ssrc, seq, _)| *user == 2 && *ssrc == 77 && *seq == 5));
+        pending.clear();
+        // ...silence frames are not worth queueing, and a leaving speaker is forgotten.
+        pending.push(now, 2, 42, 1, &davey::OPUS_SILENCE_PACKET);
+        assert!(pending.packets.is_empty());
+        pending.push(now, 2, 42, 2, b"x");
+        pending.forget(2);
+        assert!(pending.packets.is_empty());
     }
     fn credentials(server: u64) -> Credentials {
         Credentials {

@@ -682,6 +682,30 @@ mod ready_lite {
     }
 }
 
+/// One gateway client for the whole run: built once (BoringSSL and its TLS
+/// session cache are not cheap to make) and shared by every session and
+/// account switch, so reconnecting skips the builder's cost. Local test
+/// gateways must never send their fake login to a configured proxy.
+fn gateway_client() -> Result<wreq::Client, String> {
+    #[cfg(test)]
+    {
+        wreq::Client::builder().no_proxy().build().map_err(|e| e.to_string())
+    }
+    #[cfg(not(test))]
+    {
+        static CLIENT: std::sync::OnceLock<Result<wreq::Client, String>> = std::sync::OnceLock::new();
+        CLIENT
+            .get_or_init(|| wreq::Client::builder().build().map_err(|e| e.to_string()))
+            .clone()
+    }
+}
+
+/// Build the gateway client ahead of time (at launch, before the first login
+/// or an account switch needs it).
+pub fn warm() {
+    let _ = gateway_client();
+}
+
 async fn session<F>(
     url: &str,
     st: &mut SessionState,
@@ -713,11 +737,7 @@ where
     // handshake that no browser makes. The connection is wreq's plain
     // BoringSSL one, like the REST client's (no browser emulation: Discord's
     // edge refuses it with 403).
-    let builder = wreq::Client::builder();
-    // Local test gateways must never send their fake login to a configured proxy.
-    #[cfg(test)]
-    let builder = builder.no_proxy();
-    let client = match builder.build() {
+    let client = match gateway_client() {
         Ok(c) => c,
         Err(e) => return SessionEnd::Reconnect(format!("couldn't connect: {e}")),
     };

@@ -1,6 +1,7 @@
 //! The Discord protocol layer of Qucord: typed models, a rate-limit aware REST
 //! client and a resumable gateway connection.
 
+pub mod auth;
 pub mod commerce;
 pub mod fingerprint;
 pub mod gateway;

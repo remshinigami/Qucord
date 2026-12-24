@@ -708,8 +708,9 @@ pub struct LocalPrefs {
     /// 1 on hover, 2 never), used from launch until your settings arrive:
     /// before, stickers played for the first seconds and then stopped.
     pub animate_stickers: u8,
-    /// The Nitro colour theme Qucord shows: None = your account's (as set in
-    /// Discord), "none" = Discord's plain colours, "preset:<id>" = one of
+    /// The colour theme Qucord shows: None = your account's (as set in
+    /// Discord), "qucord" = Qucord's own purple-and-orange gradient (the
+    /// default), "none" = Discord's plain colours, "preset:<id>" = one of
     /// Discord's gradient presets, "rgb" = plain colours with an accent that
     /// goes round the hue wheel (Qucord's own, see `rgb.rs`).
     pub theme_color: Option<String>,
@@ -957,7 +958,7 @@ impl LocalPrefs {
 
 impl Default for LocalPrefs {
     fn default() -> Self {
-        Self { call_window: None, zoom: 1.0, reduced_motion: false, high_performance: false, soundcloud_status: true, time_format: None, hour24: false, sidebar_width: crate::ui::SIDEBAR_DEFAULT, call_chat_width: 480.0, theme_color: None,
+        Self { call_window: None, zoom: 1.0, reduced_motion: false, high_performance: false, soundcloud_status: true, time_format: None, hour24: false, sidebar_width: crate::ui::SIDEBAR_DEFAULT, call_chat_width: 480.0, theme_color: Some(crate::style::QUCORD_THEME.into()),
             spellcheck: true,
             self_mute: false,
             self_deaf: false,

@@ -602,7 +602,7 @@ pub fn https_only_redirects() -> reqwest::redirect::Policy {
     })
 }
 
-fn discord_headers() -> reqwest::header::HeaderMap {
+pub(crate) fn discord_headers() -> reqwest::header::HeaderMap {
     use reqwest::header::{HeaderMap, HeaderValue};
     let mut h = HeaderMap::new();
     let mut put = |name: &'static str, value: String| {
@@ -658,7 +658,7 @@ fn sends_origin(method: &Method) -> bool {
 /// No browser emulation on the connection: Discord's edge answers its
 /// emulated Chrome handshake with 403 `internal network error` (code 40333),
 /// while the plain wreq handshake with these same headers is accepted.
-fn identified(client: &wreq::Client, method: Method, url: &str, headers: reqwest::header::HeaderMap) -> wreq::RequestBuilder {
+pub(crate) fn identified(client: &wreq::Client, method: Method, url: &str, headers: reqwest::header::HeaderMap) -> wreq::RequestBuilder {
     let origin = sends_origin(&method);
     let req = client.request(method, url).headers(headers).header("user-agent", crate::fingerprint::user_agent());
     if origin {
@@ -926,12 +926,19 @@ pub async fn page_request(req: &PageRequest) -> Result<PageAnswer> {
 impl Http {
     pub fn new(token: Option<String>) -> Self {
         let client = discord_client();
-        let plain = reqwest::Client::builder()
-            .user_agent(concat!("Qucord/", env!("CARGO_PKG_VERSION")))
-            .timeout(Duration::from_secs(60))
-            .redirect(https_only_redirects())
-            .build()
-            .expect("failed to build HTTP client");
+        // One plain client for the run as well: rebuilding its TLS backend on
+        // every login and account switch only slowed them down.
+        static PLAIN: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+        let plain = PLAIN
+            .get_or_init(|| {
+                reqwest::Client::builder()
+                    .user_agent(concat!("Qucord/", env!("CARGO_PKG_VERSION")))
+                    .timeout(Duration::from_secs(60))
+                    .redirect(https_only_redirects())
+                    .build()
+                    .expect("failed to build HTTP client")
+            })
+            .clone();
         Self { client, plain, token: std::sync::Arc::new(std::sync::RwLock::new(token)), login: Default::default(), spotify: Default::default() }
     }
 

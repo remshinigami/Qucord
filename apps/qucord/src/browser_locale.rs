@@ -33,31 +33,6 @@ pub fn load() {
     log::info!("identity: languages {} ({source})", discord::fingerprint::languages().join(", "));
 }
 
-/// What the login page reported (`env:` in login-handoff.js): its languages,
-/// its time zone and, with the login answer, the account's language. Taken
-/// at once, so the login it hands over next is used with the same.
-pub fn from_login_page(text: &str) {
-    let Ok(v) = serde_json::from_str::<Value>(text) else { return };
-    let languages = strings(&v["languages"]);
-    if languages != discord::fingerprint::languages() && discord::fingerprint::set_languages(&languages) {
-        log::info!("identity: languages {} (as the login page reports them)", languages.join(", "));
-        if let Some(f) = file() {
-            let _ = std::fs::write(f, json!({ "pc": pc_languages(), "languages": languages }).to_string());
-        }
-    }
-    // (Whether they agree, not the zone itself: logs end up in public issues.)
-    let system = discord::fingerprint::timezone();
-    if let Some(zone) = v["zone"].as_str().filter(|z| Some(*z) != system.as_deref()) {
-        if discord::fingerprint::set_timezone(zone) {
-            let why = if system.is_some() { "isn't the one the system named" } else { "is the only one known" };
-            log::info!("identity: the login page's time zone {why}; using the page's");
-        }
-    }
-    if let Some(locale) = v["locale"].as_str() {
-        discord::http::set_account_locale(locale);
-    }
-}
-
 /// The PC's display languages, most wanted first ("pt-BR", "en-US").
 #[cfg(windows)]
 fn pc_languages() -> Vec<String> {

@@ -273,6 +273,15 @@ pub enum Command {
     /// cleared first (the login is Qucord's, or the page is gone); `reply`
     /// gets the answer.
     PageRequest { request: discord::http::PageRequest, wanted: std::sync::Arc<std::sync::atomic::AtomicBool>, reply: PageReply },
+    /// Warm the connection sign-in uses (the pre-login fingerprint and DNS/Route).
+    AuthPrepare,
+    /// Submit the native sign-in form once. Answered as `Event::Auth` with
+    /// the same `attempt` (older attempts' answers are ignored by the app).
+    AuthLogin { attempt: u64, login: String, password: String, captcha: Option<discord::model::CaptchaAnswer> },
+    /// Submit one second-factor code for the ticket the password step returned.
+    AuthMfa { attempt: u64, challenge: discord::auth::MfaChallenge, method: discord::auth::MfaMethod, code: String },
+    /// Ask Discord to text an SMS code for the ticket.
+    AuthSms { attempt: u64, challenge: discord::auth::MfaChallenge },
 }
 
 /// Where a login page's answer goes (on the network thread).
@@ -294,6 +303,11 @@ pub enum Event {
     /// Discord refused the login on a request: the session is over, as
     /// with the gateway's `AuthFailed` (see `Http::login_refused`).
     LoginRefused,
+    /// Answer to `Command::AuthLogin` / `Command::AuthMfa`: the next step of
+    /// the sign-in (token, MFA ticket, captcha) or why it stopped.
+    Auth { attempt: u64, result: Result<discord::auth::Step, discord::auth::LoginError> },
+    /// Answer to `Command::AuthSms`.
+    AuthSms { attempt: u64, result: Result<(), discord::auth::LoginError> },
     Messages { channel: Id, page: crate::store::Page, result: Result<Vec<Message>, String> },
     SendFailed { channel: Id, nonce: String, error: String },
     /// Discord wants a captcha solved before it takes this friend request.
@@ -529,6 +543,11 @@ impl Backend {
                 // Desktop notifications ride on this runtime (src/tray.rs).
                 #[cfg(target_os = "linux")]
                 crate::tray::set_notify_runtime(rt.handle().clone());
+                // (The gateway's TLS client is made once here, so the first
+                // login and any later account switch don't wait for it.)
+                if !demo {
+                    discord::gateway::warm();
+                }
                 rt.block_on(async move {
                     #[cfg(target_os = "linux")]
                     tokio::spawn(crate::tray::watch_appearance(emitter.clone()));
@@ -2011,6 +2030,41 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                 let _ = rel_queue.send(RelJob { http: http.clone(), em: em.clone(), user, op: RelOp::Solved { captcha, stranger }, location: None });
             }
             Command::PageRequest { request, wanted, reply } => page_request(request, wanted, reply),
+            Command::AuthPrepare => {
+                tokio::spawn(discord::auth::prepare());
+            }
+            Command::AuthLogin { attempt, login, password, captcha } => {
+                let em = em.clone();
+                tokio::spawn(async move {
+                    let started = std::time::Instant::now();
+                    let result = discord::auth::login(&login, &password, captcha.as_ref()).await;
+                    let outcome = match &result {
+                        Ok(discord::auth::Step::Token { .. }) => "token".to_string(),
+                        Ok(discord::auth::Step::Mfa(_)) => "mfa".to_string(),
+                        Ok(discord::auth::Step::Captcha(_)) => "captcha".to_string(),
+                        Err(e) => e.message(),
+                    };
+                    log::info!("login: native sign-in answered in {} ms ({outcome})", started.elapsed().as_millis());
+                    em.emit(Event::Auth { attempt, result });
+                });
+            }
+            Command::AuthMfa { attempt, challenge, method, code } => {
+                let em = em.clone();
+                tokio::spawn(async move {
+                    let result = match discord::auth::mfa(&challenge, method, &code).await {
+                        Ok((token, locale)) => Ok(discord::auth::Step::Token { token, locale }),
+                        Err(e) => Err(e),
+                    };
+                    em.emit(Event::Auth { attempt, result });
+                });
+            }
+            Command::AuthSms { attempt, challenge } => {
+                let em = em.clone();
+                tokio::spawn(async move {
+                    let result = discord::auth::send_sms(&challenge).await;
+                    em.emit(Event::AuthSms { attempt, result });
+                });
+            }
             Command::Logout { done } => {
                 toggles = VoiceToggles::default();
                 if let Some(g) = gateway.take() {

@@ -279,16 +279,25 @@ impl<'a> Button<'a> {
         let live = self.enabled && resp.enabled() && !self.loading;
         super::a11y(&resp, egui::WidgetType::Button, text);
         if ui.is_rect_visible(rect) {
-            let state = if !live {
-                0
-            } else if resp.is_pointer_button_down_on() {
-                2
-            } else if resp.hovered() {
-                1
+            let down = live && resp.is_pointer_button_down_on();
+            let hovered = live && resp.hovered() && !down;
+            let (fill, edge, label) = if down {
+                self.look.colors(t, 2)
             } else {
-                0
+                // Hover eases in and out instead of snapping.
+                let h = if super::motion::enabled() {
+                    ui.ctx().animate_bool_with_time(resp.id.with("hover"), hovered, 0.12)
+                } else {
+                    f32::from(u8::from(hovered))
+                };
+                let (f0, e0, l0) = self.look.colors(t, 0);
+                if h <= 0.0 {
+                    (f0, e0, l0)
+                } else {
+                    let (f1, e1, l1) = self.look.colors(t, 1);
+                    (f0.lerp_to_gamma(f1, h), e0.lerp_to_gamma(e1, h), l0.lerp_to_gamma(l1, h))
+                }
             };
-            let (fill, edge, label) = self.look.colors(t, state);
             let (fill, edge, label) = if self.enabled { (fill, edge, label) } else { (fill.gamma_multiply(0.5), edge.gamma_multiply(0.5), label.gamma_multiply(0.5)) };
             paint(ui.painter(), rect, self.size, fill, edge);
             if self.loading {
@@ -398,19 +407,22 @@ pub fn icon_button(ui: &mut Ui, t: &Theme, glyph: &str, size: Size, name: &str) 
     super::a11y(&resp, egui::WidgetType::Button, crate::i18n::tr(name));
     if ui.is_rect_visible(rect) {
         let live = resp.enabled();
-        let fill = if !live {
-            Color32::TRANSPARENT
-        } else if resp.is_pointer_button_down_on() {
-            t.controls.active
-        } else if resp.hovered() {
-            t.controls.hover
+        let down = live && resp.is_pointer_button_down_on();
+        let hovered = live && resp.hovered() && !down;
+        let h = if live && super::motion::enabled() && !down {
+            ui.ctx().animate_bool_with_time(resp.id.with("hover"), hovered, 0.12)
         } else {
-            Color32::TRANSPARENT
+            f32::from(u8::from(hovered))
+        };
+        let fill = if down {
+            t.controls.active
+        } else {
+            t.controls.hover.lerp_to_gamma(Color32::TRANSPARENT, 1.0 - h)
         };
         if fill.a() > 0 {
             ui.painter().rect_filled(rect, size.rounding(), fill);
         }
-        let color = if live && resp.hovered() { t.interactive_hover } else { t.interactive_normal };
+        let color = t.interactive_normal.lerp_to_gamma(t.interactive_hover, h);
         super::paint_icon(ui.painter(), Rect::from_center_size(rect.center(), vec2(size.icon(), size.icon())), glyph, color);
     }
     if resp.enabled() {

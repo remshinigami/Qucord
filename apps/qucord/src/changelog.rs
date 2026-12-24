@@ -11,6 +11,20 @@ pub struct Release {
 
 pub const RELEASES: &[Release] = &[
     Release {
+        version: "1.0.3",
+        notes: r#"### Added
+- New native sign-in screen in Qucord's purple and orange: email or phone and password, two-factor codes (authenticator, SMS or backup code) and captcha, all right inside Qucord with no Discord web page.
+- Qucord's purple and orange theme is now the default look on a fresh install (you can still pick any other theme in Settings → Appearance).
+- Smooth hover animations across Qucord: standard buttons, call controls and lobby buttons, and the voice menu ease in and out instead of snapping.
+
+### Changed
+- Signing in, adding an account and switching accounts are much faster: credentials go straight over Qucord's own connection, the connection is prepared ahead of time at startup, and the previous account's memory is released in the background instead of freezing the window.
+
+### Fixed
+- Fixed people in a voice call sometimes not being heard: audio that arrives before Discord announces who is speaking, or before their encryption key is ready, is now held briefly and played instead of dropped; dead or reused audio streams are recovered automatically, and speaker announcements are accepted for everyone in the call.
+- Fixed the Restart button after an update not responding: the restart confirmation now opens on top of every other window and starts the new version reliably."#,
+    },
+    Release {
         version: "1.0.2",
         notes: r#"### Added
 - Settings → Appearance now has a **Speaking Glow** section: pick the colour of the ring, halo and border around whoever is talking in a call, and set how strong they are (0-200%).

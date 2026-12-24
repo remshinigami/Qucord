@@ -62,6 +62,21 @@ impl Challenge {
     }
 }
 
+impl From<&discord::auth::LoginCaptcha> for Challenge {
+    fn from(c: &discord::auth::LoginCaptcha) -> Self {
+        Self {
+            service: match c.service {
+                discord::auth::CaptchaService::HCaptcha => Service::HCaptcha,
+                discord::auth::CaptchaService::Turnstile => Service::Turnstile,
+            },
+            sitekey: c.sitekey.clone(),
+            rqdata: c.rqdata.clone(),
+            rqtoken: c.rqtoken.clone(),
+            session_id: c.session_id.clone(),
+        }
+    }
+}
+
 pub struct CaptchaView {
     view: WebView,
     /// Its WebView2 folder, the login page's, kept for as long as the view.

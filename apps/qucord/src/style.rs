@@ -325,6 +325,18 @@ pub fn gradient_preset(id: u32) -> Option<&'static GradientPreset> {
     GRADIENT_PRESETS.iter().find(|p| p.id == id)
 }
 
+/// `LocalPrefs::theme_color` for Qucord's own purple-and-orange theme (the
+/// default on a fresh install, the installer's colours).
+pub const QUCORD_THEME: &str = "qucord";
+
+/// Qucord's brand gradient: violet → magenta → the installer's orange.
+pub const QUCORD_STOPS: [(u32, f32); 3] = [(0x6a5cff, 0.0), (0xb14bff, 50.0), (0xf74c00, 100.0)];
+
+/// Qucord's brand gradient laid over the whole window.
+pub fn qucord_gradient() -> Gradient {
+    Gradient { stops: QUCORD_STOPS.iter().map(|&(c, p)| (rgb(c), p / 100.0)).collect(), angle: 135.0 }
+}
+
 /// Hue (degrees), saturation and lightness of a colour (0–1).
 pub(crate) fn hsl_of(c: Color32) -> (f32, f32, f32) {
     let (r, g, b) = (c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0);
@@ -827,6 +839,18 @@ impl Theme {
         };
         t.gradient = Some(Gradient::even(colors, angle));
         t.overlays = Overlays::custom(base_mix, light);
+        t
+    }
+
+    /// Qucord's own colour theme: the brand gradient (violet → magenta →
+    /// orange) behind violet-tinted surfaces, with the installer's orange as
+    /// the accent.
+    pub fn with_qucord_theme(self) -> Self {
+        let g = qucord_gradient();
+        let colors: Vec<Color32> = g.stops.iter().map(|s| s.0).collect();
+        let lead = colors[0];
+        let mut t = self.with_turning_theme(&colors, lead, g.angle, 85.0);
+        t.accent = rgb(0xf74c00);
         t
     }
 

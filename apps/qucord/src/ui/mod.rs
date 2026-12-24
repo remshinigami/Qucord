@@ -661,7 +661,6 @@ impl Qucord {
         self.message_too_long_ui(ctx);
         self.channel_topic_ui(ctx);
         self.follow_ui(ctx);
-        self.update_confirm_ui(ctx);
         self.friend_nickname_ui(ctx);
         self.voice_status_ui(ctx);
         self.hide_own_video_alert_ui(ctx);

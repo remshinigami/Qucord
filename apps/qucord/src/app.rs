@@ -36,14 +36,37 @@ const PROFILES_KEPT: usize = 300;
 
 #[derive(Default)]
 pub struct LoginState {
-    /// Shown in the notice bar above the login page.
+    /// Shown in the notice bar above the login form.
     pub notice: Option<String>,
-    /// Why the login page couldn't be opened (WebView2 failed to start).
-    pub open_error: Option<String>,
-    /// It couldn't because this PC has no WebView2 Runtime.
-    pub no_runtime: bool,
-    /// Where the login page goes: under the title bar and the notice bar.
+    /// Where the captcha widget goes: over the card's challenge slot.
     pub webview_rect: Option<egui::Rect>,
+    /// The sign-in form, drawn natively by `ui::login`.
+    pub login: String,
+    pub password: String,
+    pub show_password: bool,
+    pub error: Option<String>,
+    /// A request is on its way to Discord.
+    pub busy: bool,
+    /// Counts sign-in attempts: an older attempt's answer is ignored.
+    pub attempt: u64,
+    /// Waiting for a second-factor code.
+    pub mfa: Option<discord::auth::MfaChallenge>,
+    pub mfa_method: Option<discord::auth::MfaMethod>,
+    pub code: String,
+    pub sms_sent: bool,
+    /// A captcha Discord wants solved before it takes the sign-in.
+    pub captcha: Option<discord::auth::LoginCaptcha>,
+    pub captcha_view: Option<crate::captcha_view::CaptchaView>,
+    pub captcha_error: Option<String>,
+    /// The solved captcha answer, replayed with the next submit.
+    pub solved: Option<discord::model::CaptchaAnswer>,
+    /// The login screen has warmed the sign-in connection.
+    pub prepared: bool,
+    pub focus_login: bool,
+    pub focus_password: bool,
+    pub focus_code: bool,
+    /// When the login screen opened (dev aid `login-done`).
+    pub opened_at: Option<Instant>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -410,14 +433,8 @@ pub struct Qucord {
     pub channel_history: Vec<Id>,
     /// Searches made, per server or DM (see `ui::search`).
     pub search_history: Vec<(Id, Vec<String>)>,
-    /// The embedded Discord login page, while open.
-    pub login_view: Option<crate::login_view::LoginView>,
     /// A captcha Discord demanded for a message, waiting for the person to solve it.
     pub captcha: Option<CaptchaPrompt>,
-    /// When the login page opened (dev aid `QUCORD_DEV_VIEW=login-done`).
-    pub login_opened_at: Option<Instant>,
-    /// Login page after a successful login: hidden, destroyed a bit later.
-    pub retired_login_view: Option<(crate::login_view::LoginView, Instant)>,
     /// The "Invite to Group DM" / "Add Friends to DM" dialog.
     pub group_invite: Option<crate::ui::group_dm::GroupInvite>,
     /// The "Leave '<group>'" confirmation dialog.
@@ -1011,10 +1028,7 @@ impl Qucord {
             adding_account: false,
             manage_accounts: None,
             switcher: None,
-            login_view: None,
             captcha: None,
-            login_opened_at: None,
-            retired_login_view: None,
             group_invite: None,
             group_leave: None,
             group_admin: None,
@@ -1239,8 +1253,16 @@ impl Qucord {
         // login page (the demo account opens once a login completes); =login-done
         // also completes one by itself 10 s after the page opens.
         let dev = crate::diagnostics::dev_var("QUCORD_DEV_VIEW").unwrap_or_default();
-        if demo && (dev == "login" || dev == "login-done") {
+        if demo && matches!(dev.as_str(), "login" | "login-done" | "login-mfa") {
             app.screen = Screen::Login;
+            app.login.opened_at = Some(Instant::now());
+            app.login.login = "kai@example.com".into();
+            app.login.password = "correct-horse-battery".into();
+            if dev == "login-mfa" {
+                app.login.mfa = Some(discord::auth::MfaChallenge { ticket: "demo".into(), instance: None, totp: true, sms: true, backup: true });
+                app.login.mfa_method = Some(discord::auth::MfaMethod::Totp);
+                app.login.password.clear();
+            }
         } else if demo {
             app.start_session(None, "demo".into());
         } else if let Some((id, token)) = session {
@@ -1313,7 +1335,7 @@ impl Qucord {
         self.account = account;
         self.token = Some(token.clone());
         self.conn = ConnState::Connecting;
-        self.login.notice = None;
+        self.login = LoginState::default();
         self.adding_account = false;
         self.screen = Screen::Main;
         self.backend.send(Command::Login { session: self.session, account, token });
@@ -1368,7 +1390,9 @@ impl Qucord {
         // their way never show, and clicking one opens nothing.
         crate::tray::clear_notifications();
         self.ctx.forget_all_images();
-        crate::diagnostics::release_unused_memory();
+        // Hand the previous account's freed pages back off the UI thread, so
+        // the switch doesn't wait for the allocator to collect them.
+        let _ = std::thread::Builder::new().name("qucord-switch-trim".into()).spawn(crate::diagnostics::release_unused_memory);
         let nav = crate::features::load_nav(crate::features::nav_file(next).as_deref());
         self.apply_nav(nav);
     }
@@ -1385,6 +1409,7 @@ impl Qucord {
         self.manage_accounts = None;
         self.settings_open = false;
         self.adding_account = self.account.is_some();
+        self.reset_login();
         self.screen = Screen::Login;
     }
 
@@ -1392,9 +1417,15 @@ impl Qucord {
     pub fn cancel_add_account(&mut self) {
         if self.adding_account {
             self.adding_account = false;
-            self.login.notice = None;
+            self.reset_login();
             self.screen = Screen::Main;
         }
+    }
+
+    /// Clear the sign-in form and forget any answer still on its way.
+    fn reset_login(&mut self) {
+        let attempt = self.login.attempt.wrapping_add(1);
+        self.login = LoginState { attempt, opened_at: Some(Instant::now()), focus_login: true, ..Default::default() };
     }
 
     /// Log out a saved account that isn't the running one: its session is
@@ -1872,6 +1903,7 @@ impl Qucord {
                 // the provider players' sign-ins).
                 crate::cache::clear_shared();
                 self.token = None;
+                self.reset_login();
                 self.screen = Screen::Login;
                 // What the ended session still sends is from a session gone
                 // too (a request's late 401 would otherwise land in the next
@@ -2002,6 +2034,20 @@ impl Qucord {
                 // which would only be refused too.)
                 self.backend.send(Command::Logout { done: None });
                 self.login_ended("http: Discord refused the session's login");
+            }
+            Event::Auth { attempt, result } => {
+                if attempt == self.login.attempt && self.screen == Screen::Login {
+                    self.auth_answered(result);
+                }
+            }
+            Event::AuthSms { attempt, result } => {
+                if attempt == self.login.attempt && self.screen == Screen::Login {
+                    self.login.busy = false;
+                    match result {
+                        Ok(()) => self.login.sms_sent = true,
+                        Err(e) => self.login.error = Some(e.message()),
+                    }
+                }
             }
             Event::Messages { channel, page, result } => match result {
                 Ok(msgs) => {
@@ -4900,16 +4946,19 @@ impl Qucord {
             // The Nitro colour theme: Qucord's own pick (Settings → Appearance),
             // else your account's (a Discord preset or your custom gradient).
             let account_preset = self.client_theme.preset.and_then(crate::style::gradient_preset);
-            let preset = match self.prefs.theme_color.as_deref() {
+            let choice = self.prefs.theme_color.as_deref();
+            let preset = match choice {
                 Some(c) => c.strip_prefix("preset:").and_then(|id| id.parse().ok()).and_then(crate::style::gradient_preset),
                 None => account_preset,
             };
             let colors: Vec<egui::Color32> = self.client_theme.colors.iter().filter_map(|c| crate::style::parse_hex(c)).collect();
-            if let Some(p) = preset {
+            if choice == Some(crate::style::QUCORD_THEME) {
+                self.theme = Theme::preset(&base).with_qucord_theme();
+            } else if let Some(p) = preset {
                 // Light presets use Discord's light theme.
                 let base = if p.light { "light" } else { base.as_str() };
                 self.theme = Theme::preset(base).with_preset(p);
-            } else if self.prefs.theme_color.as_deref() == Some(crate::rgb::CHOICE) {
+            } else if choice == Some(crate::rgb::CHOICE) {
                 let phase = self.rgb.phase();
                 self.theme = self.theme.clone().with_turning_theme(&crate::rgb::gradient(phase), crate::rgb::accent(phase), crate::rgb::ANGLE, crate::rgb::BASE_MIX);
             } else if self.prefs.theme_color.is_none() && !colors.is_empty() {
@@ -5278,83 +5327,261 @@ impl Qucord {
 }
 
 impl Qucord {
-    /// Open / move / close the login page, and pick up its token.
-    fn manage_login_view(&mut self, frame: &eframe::Frame) {
-        // A finished login page is retired at once (hidden and emptied) and
-        // destroyed a few seconds later, so Windows Hello / WebView2 can wind
-        // down first. Destroying it ends its WebView2 processes.
-        if self.retired_login_view.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) {
-            self.retired_login_view = None;
-            crate::diagnostics::release_unused_memory();
-            log::info!("login: login page destroyed");
-        }
-        if self.screen != Screen::Login {
-            self.retire_login_view();
+    /// The native sign-in form: submit it to Discord on Qucord's own connection.
+    pub(crate) fn submit_login(&mut self, captcha: Option<discord::model::CaptchaAnswer>) {
+        if self.login.busy {
             return;
         }
-        let Some(rect) = self.login.webview_rect else { return };
-        let ppp = self.ctx.pixels_per_point();
-        let Some(v) = &self.login_view else {
-            let commands = self.backend.commands();
-            let proxy = move |request, wanted, reply| {
-                let _ = commands.send(Command::PageRequest { request, wanted, reply });
-            };
-            let started = Instant::now();
-            match crate::login_view::LoginView::open(frame, &self.ctx, rect, ppp, self.theme.bg_tertiary, proxy) {
-                Ok(v) => {
-                    log::info!("login: login page opened ({} ms)", started.elapsed().as_millis());
-                    self.login_view = Some(v);
-                    self.login_opened_at = Some(Instant::now());
-                }
-                Err(e) => {
-                    self.login.no_runtime = crate::login_view::runtime_missing();
-                    log::warn!("login: {e} (after {} ms{})", started.elapsed().as_millis(), if self.login.no_runtime { ", no WebView2 Runtime on this PC" } else { "" });
-                    self.login.open_error = Some(e);
-                    // (This frame is drawn already: the next one says so.)
-                    self.ctx.request_repaint();
-                }
-            }
+        if captcha.is_none() {
+            self.login.solved = None;
+        }
+        let login = self.login.login.trim().to_string();
+        if login.is_empty() {
+            self.login.error = Some(crate::i18n::tr("Enter your email or phone number.").to_string());
+            self.login.focus_login = true;
             return;
-        };
-        v.set_bounds(rect, ppp);
-        for url in v.links() {
-            self.ctx.open_url(egui::OpenUrl::new_tab(url));
         }
-        if let Some(note) = v.note() {
-            self.login.notice = Some(note);
+        if self.login.password.is_empty() {
+            self.login.error = Some(crate::i18n::tr("Enter your password.").to_string());
+            self.login.focus_password = true;
+            return;
         }
-        let mut token = v.token();
-        // Dev aid (demo only): QUCORD_DEV_VIEW=login-done completes a login
-        // 10 s after the page opened, the same way a real one does.
-        if self.demo
-            && crate::diagnostics::dev_var("QUCORD_DEV_VIEW").as_deref() == Ok("login-done")
-            && self.login_opened_at.is_some_and(|t| t.elapsed() > Duration::from_secs(10))
-        {
-            token = Some("demo".into());
+        self.login.attempt = self.login.attempt.wrapping_add(1);
+        self.login.busy = true;
+        self.login.error = None;
+        self.login.mfa = None;
+        self.login.code.clear();
+        self.login.sms_sent = false;
+        let attempt = self.login.attempt;
+        let password = self.login.password.clone();
+        self.backend.send(Command::AuthLogin { attempt, login, password, captcha });
+    }
+
+    /// Submit the second-factor code Discord asked for.
+    pub(crate) fn submit_mfa(&mut self) {
+        if self.login.busy {
+            return;
         }
-        if let Some(token) = token {
-            log::info!("login: got login {} from the login page", crate::accounts::token_tag(&token));
-            self.retire_login_view();
-            self.login_handed_at = Some(Instant::now());
-            self.login_with_token(token);
-        } else if v.failed() {
-            // (After the login: one that came before the page went still counts.)
-            self.retire_login_view();
-            self.login.no_runtime = false;
-            self.login.open_error = Some(crate::i18n::tr("WebView2, which shows Discord's login page, stopped working.").to_string());
-            self.ctx.request_repaint();
-        } else {
-            v.deliver_answers();
+        let Some(challenge) = self.login.mfa.clone() else { return };
+        let method = self
+            .login
+            .mfa_method
+            .filter(|m| challenge.allows(*m))
+            .or_else(|| [discord::auth::MfaMethod::Totp, discord::auth::MfaMethod::Sms, discord::auth::MfaMethod::Backup].into_iter().find(|m| challenge.allows(*m)));
+        let Some(method) = method else { return };
+        if self.login.code.trim().is_empty() {
+            self.login.error = Some(crate::i18n::tr("Enter the code from your app or backup codes.").to_string());
+            self.login.focus_code = true;
+            return;
+        }
+        self.login.attempt = self.login.attempt.wrapping_add(1);
+        self.login.busy = true;
+        self.login.error = None;
+        let attempt = self.login.attempt;
+        let code = self.login.code.clone();
+        self.backend.send(Command::AuthMfa { attempt, challenge, method, code });
+    }
+
+    /// Ask Discord to text the second-factor code.
+    pub(crate) fn send_sms(&mut self) {
+        if self.login.busy {
+            return;
+        }
+        let Some(challenge) = self.login.mfa.clone() else { return };
+        if !challenge.sms {
+            return;
+        }
+        self.login.attempt = self.login.attempt.wrapping_add(1);
+        self.login.busy = true;
+        self.login.error = None;
+        let attempt = self.login.attempt;
+        self.backend.send(Command::AuthSms { attempt, challenge });
+    }
+
+    /// Go back from the code step to the password step.
+    pub(crate) fn mfa_back(&mut self) {
+        self.login.mfa = None;
+        self.login.mfa_method = None;
+        self.login.code.clear();
+        self.login.sms_sent = false;
+        self.login.busy = false;
+        self.login.error = None;
+        self.login.focus_password = true;
+        self.login.attempt = self.login.attempt.wrapping_add(1);
+    }
+
+    /// Leave the captcha step (cancel or failure) and go back to the form.
+    pub(crate) fn cancel_login_captcha(&mut self, focus: bool) {
+        self.login.captcha = None;
+        self.login.captcha_view = None;
+        self.login.captcha_error = None;
+        self.login.solved = None;
+        self.login.webview_rect = None;
+        self.login.busy = false;
+        self.login.attempt = self.login.attempt.wrapping_add(1);
+        if focus {
+            self.login.focus_password = true;
         }
     }
 
-    fn retire_login_view(&mut self) {
-        if let Some(v) = self.login_view.take() {
-            v.retire();
-            self.retired_login_view = Some((v, Instant::now()));
-            // A frame when it is due to go (an idle window draws none).
-            self.ctx.request_repaint_after(Duration::from_millis(4100));
+    /// Discord answered a sign-in step: the next step, or why it stopped.
+    fn auth_answered(&mut self, result: Result<discord::auth::Step, discord::auth::LoginError>) {
+        self.login.busy = false;
+        match result {
+            Ok(discord::auth::Step::Token { token, locale }) => {
+                self.login.error = None;
+                self.login.captcha = None;
+                self.login.captcha_view = None;
+                self.login.solved = None;
+                if let Some(locale) = locale {
+                    crate::i18n::set_locale(&locale);
+                }
+                log::info!("login: got login {} from the native sign-in", crate::accounts::token_tag(&token));
+                self.login_handed_at = Some(Instant::now());
+                self.login_with_token(token);
+            }
+            Ok(discord::auth::Step::Mfa(challenge)) => {
+                self.login.error = None;
+                self.login.captcha = None;
+                self.login.captcha_view = None;
+                self.login.solved = None;
+                self.login.sms_sent = false;
+                self.login.code.clear();
+                self.login.mfa_method = [discord::auth::MfaMethod::Totp, discord::auth::MfaMethod::Sms, discord::auth::MfaMethod::Backup]
+                    .into_iter()
+                    .find(|m| challenge.allows(*m));
+                self.login.mfa = Some(challenge);
+                self.login.focus_code = true;
+                self.login.attempt = self.login.attempt.wrapping_add(1);
+                log::info!("login: Discord asked for a second factor");
+            }
+            Ok(discord::auth::Step::Captcha(challenge)) => {
+                self.login.error = None;
+                log::info!("login: Discord asked for a verification ({:?})", challenge.service);
+                self.login.captcha = Some(challenge);
+                self.login.captcha_error = None;
+                self.login.captcha_view = None;
+                self.login.attempt = self.login.attempt.wrapping_add(1);
+            }
+            Err(e) => {
+                log::warn!("login: {}", e.message());
+                self.login.captcha = None;
+                self.login.captcha_view = None;
+                self.login.captcha_error = None;
+                self.login.solved = None;
+                match e {
+                    discord::auth::LoginError::TicketExpired => {
+                        self.login.mfa = None;
+                        self.login.sms_sent = false;
+                        self.login.code.clear();
+                        self.login.focus_password = true;
+                    }
+                    discord::auth::LoginError::InvalidCode if self.login.mfa.is_some() => {
+                        self.login.focus_code = true;
+                    }
+                    _ => {}
+                }
+                self.login.error = Some(e.message());
+                self.login.attempt = self.login.attempt.wrapping_add(1);
+            }
         }
+    }
+
+    /// The login screen's captcha: open the service's widget over the card,
+    /// and send its answer back with the same sign-in.
+    fn manage_login_view(&mut self, frame: &eframe::Frame) {
+        // Dev aid (demo only): QUCORD_DEV_VIEW=login-done completes a login
+        // 10 s after the page opened, the same way a real one does.
+        if self.demo
+            && self.screen == Screen::Login
+            && crate::diagnostics::dev_var("QUCORD_DEV_VIEW").as_deref() == Ok("login-done")
+            && self.login.mfa.is_none()
+            && self.login.opened_at.is_some_and(|t| t.elapsed() > Duration::from_secs(10))
+        {
+            self.login_handed_at = Some(Instant::now());
+            self.login_with_token("demo".into());
+            return;
+        }
+        if self.screen != Screen::Login {
+            self.login.captcha_view = None;
+            self.login.webview_rect = None;
+            return;
+        }
+        if !self.login.prepared {
+            self.login.prepared = true;
+            self.backend.send(Command::AuthPrepare);
+        }
+        if self.login.captcha.is_none() || self.login.busy {
+            self.login.captcha_view = None;
+            return;
+        }
+        let Some(rect) = self.login.webview_rect else { return };
+        if self.login.captcha_error.is_some() {
+            self.login.captcha_view = None;
+            return;
+        }
+        let ppp = self.ctx.pixels_per_point();
+        let challenge = crate::captcha_view::Challenge::from(self.login.captcha.as_ref().expect("checked above"));
+        let mut solved = None;
+        match &self.login.captcha_view {
+            None => {
+                let started = Instant::now();
+                match crate::captcha_view::CaptchaView::open(frame, &challenge, rect, ppp) {
+                    Ok(v) => {
+                        log::info!("login: verification widget opened ({} ms)", started.elapsed().as_millis());
+                        self.login.captcha_view = Some(v);
+                    }
+                    Err(e) => {
+                        log::warn!("login: captcha: {e}");
+                        self.login.captcha_error = Some(e);
+                        self.ctx.request_repaint();
+                        return;
+                    }
+                }
+            }
+            Some(v) => {
+                v.set_bounds(rect, ppp);
+                match v.answer() {
+                    Some(Ok(answer)) => solved = Some(answer),
+                    Some(Err(e)) => {
+                        log::warn!("login: captcha: {e}");
+                        v.hide();
+                        self.login.captcha_error = Some(format!("{e}."));
+                        self.ctx.request_repaint();
+                        return;
+                    }
+                    None => {}
+                }
+            }
+        }
+        // The widget lives in a webview that doesn't wake egui: look for its answer.
+        self.ctx.request_repaint_after(Duration::from_millis(200));
+        if let Some(key) = solved {
+            let Some(challenge) = self.login.captcha.clone() else { return };
+            if let Some(v) = self.login.captcha_view.take() {
+                v.hide();
+            }
+            let answer = discord::model::CaptchaAnswer { key, rqtoken: challenge.rqtoken.clone(), session_id: challenge.session_id.clone() };
+            log::info!("login: verification solved ({} characters); sending the sign-in again", answer.key.len());
+            self.login.solved = Some(answer.clone());
+            self.submit_login_step(Some(answer));
+        }
+    }
+
+    /// Send the password step with a solved captcha, keeping the captcha card
+    /// up (busy) until Discord answers.
+    fn submit_login_step(&mut self, captcha: Option<discord::model::CaptchaAnswer>) {
+        let login = self.login.login.trim().to_string();
+        if login.is_empty() || self.login.password.is_empty() {
+            self.cancel_login_captcha(true);
+            return;
+        }
+        self.login.attempt = self.login.attempt.wrapping_add(1);
+        self.login.busy = true;
+        self.login.error = None;
+        let attempt = self.login.attempt;
+        let password = self.login.password.clone();
+        self.backend.send(Command::AuthLogin { attempt, login, password, captcha });
     }
 }
 
@@ -6071,7 +6298,7 @@ impl eframe::App for Qucord {
             // blank page): a hidden, idle one kept the window at 60 fps for
             // the two minutes it is kept warm.
             let embed_live = self.embed_view.as_ref().is_some_and(|v| v.idle().is_none_or(|idle| idle < Duration::from_secs(3)));
-            let web_page_open = self.login_view.is_some() || self.retired_login_view.is_some() || self.captcha.as_ref().is_some_and(|c| c.view.is_some()) || embed_live;
+            let web_page_open = self.login.captcha_view.is_some() || self.captcha.as_ref().is_some_and(|c| c.view.is_some()) || embed_live;
             crate::linux::pump(ctx, web_page_open);
             // A restart replaces this instance; a normal launch shows it.
             if crate::linux::quit_asked() {
@@ -6211,6 +6438,9 @@ impl eframe::App for Qucord {
         self.manage_captcha(ctx, frame);
         self.manage_players(ctx, frame);
         self.settings_window(ctx);
+        // After Settings: its own layer is raised every frame, and the update
+        // dialogs ("Update Ready!", "Briefly leave voice?") must sit above it.
+        self.update_confirm_ui(ctx);
         self.keyboard_combos_ui(ctx);
         self.request_log_ui(ctx);
         self.spam_warnings_ui(ctx);

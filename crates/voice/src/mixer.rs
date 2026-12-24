@@ -23,37 +23,45 @@ pub(crate) struct Mixer {
     speakers: Vec<Speaker>,
 }
 impl Mixer {
-    pub fn announce(&mut self, user: u64, ssrc: u32) -> Result<(), &'static str> {
-        if self
-            .speakers
-            .iter()
-            .any(|s| s.ssrc == ssrc && s.user != user)
-        {
-            return Err("Voice SSRC belongs to another participant");
+    /// Bind `ssrc` to `user`. Qucord: announcing a speaker can never fail the call.
+    /// A stale binding (the same SSRC from a previous connection, or the user's old
+    /// SSRC) is replaced, and a full table drops its quietest entry: a voice that
+    /// started talking is always heard. Returns whether the binding changed.
+    pub fn announce(&mut self, user: u64, ssrc: u32) -> bool {
+        if user == 0 || ssrc == 0 {
+            return false;
         }
         if self
             .speakers
             .iter()
             .any(|s| s.user == user && s.ssrc == ssrc)
         {
-            return Ok(());
+            return false;
         }
-        self.remove(user);
-        if self.speakers.len() >= MAX_PARTICIPANTS - 1 {
-            return Err("Voice decoder budget exceeded");
+        self.speakers.retain(|s| s.user != user && s.ssrc != ssrc);
+        if self.speakers.len() >= MAX_PARTICIPANTS - 1
+            && let Some((index, _)) = self
+                .speakers
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, speaker)| speaker.activity)
+        {
+            self.speakers.swap_remove(index);
         }
+        let Ok(decoder) = Decoder::new(48_000, Channels::Mono) else {
+            return false;
+        };
         self.speakers.push(Speaker {
             user,
             ssrc,
-            decoder: Decoder::new(48_000, Channels::Mono)
-                .map_err(|_| "Opus decoder initialization failed")?,
+            decoder,
             jitter: Jitter::default(),
             pcm: Box::new([0.0; 5760]),
             offset: 0,
             length: 0,
             activity: 0,
         });
-        Ok(())
+        true
     }
     pub fn remove(&mut self, user: u64) {
         self.speakers.retain(|s| s.user != user);
@@ -201,14 +209,13 @@ mod tests {
         let mut bob = Mixer::default();
         for (user, ssrc, single, frequency) in [(1, 11, &mut alice, 0.03), (2, 22, &mut bob, 0.08)]
         {
-            together.announce(user, ssrc).unwrap();
-            single.announce(user, ssrc).unwrap();
+            assert!(together.announce(user, ssrc));
+            assert!(single.announce(user, ssrc));
             // Same sequence from separate SSRCs must never collide or share decoder state.
             let packet = opus(frequency);
             together.push(ssrc, 7, packet.clone());
             single.push(ssrc, 7, packet);
         }
-        assert!(together.announce(3, 11).is_err());
         for _ in 0..2 {
             assert!(together.pop().0.is_none());
             assert!(alice.pop().0.is_none());
@@ -224,18 +231,34 @@ mod tests {
         }
         together.remove(1);
         assert_eq!(together.user(11), None);
+        // A stale SSRC owner (rejoin, reused SSRC) is replaced, never an error: the
+        // speaker who announced it last owns it, and the old owner's binding is gone.
+        assert!(together.announce(1, 11));
+        assert_eq!(together.user(11), Some(1));
+        assert!(together.announce(3, 11));
+        assert_eq!(together.user(11), Some(3));
+        assert_eq!(together.speakers.iter().filter(|s| s.ssrc == 11).count(), 1);
+        // A speaker changing SSRC gives up the old one.
+        assert!(together.announce(3, 33));
+        assert_eq!(together.user(11), None);
+        assert_eq!(together.user(33), Some(3));
         together.clear();
         assert!(together.pop().0.is_none());
-        for user in 3..(crate::crypto::MAX_PARTICIPANTS as u64 + 1) {
-            together.announce(user, user as u32 + 100).unwrap();
+        // Cleared speakers keep their binding but hold no buffered audio.
+        assert_eq!(together.user(33), Some(3));
+        for user in 4..(crate::crypto::MAX_PARTICIPANTS as u64 + 4) {
+            together.announce(user, user as u32 + 100);
         }
-        assert!(together.announce(1000, 1100).is_err());
         assert_eq!(together.speakers.len(), crate::crypto::MAX_PARTICIPANTS - 1);
+        // Over the budget the quietest entry is evicted; the newcomer is heard.
+        assert!(together.announce(1000, 1100));
+        assert_eq!(together.speakers.len(), crate::crypto::MAX_PARTICIPANTS - 1);
+        assert_eq!(together.user(1100), Some(1000));
 
         {
             let mut mixer = Mixer::default();
-            mixer.announce(1, 11).unwrap();
-            mixer.announce(2, 22).unwrap();
+            assert!(mixer.announce(1, 11));
+            assert!(mixer.announce(2, 22));
             for (volumes, expected) in [
                 (vec![], 0.3),
                 (vec![(1, 0)], 0.2),
@@ -276,7 +299,7 @@ mod tests {
     fn short_packets_fill_realtime_ticks_without_silence_or_reorder_starvation() {
         for samples in [120, 240, 480, 960, 2880] {
             let mut mixer = Mixer::default();
-            mixer.announce(1, 11).unwrap();
+            assert!(mixer.announce(1, 11));
             let mut encoder = Encoder::new(48_000, Channels::Mono, Application::Audio).unwrap();
             let mut reference = Decoder::new(48_000, Channels::Mono).unwrap();
             let mut expected = std::collections::VecDeque::new();
@@ -329,7 +352,7 @@ mod tests {
     fn packet_loss_preserves_short_and_long_packet_timing() {
         for samples in [240, 2880, 5760] {
             let mut mixer = Mixer::default();
-            mixer.announce(1, 11).unwrap();
+            assert!(mixer.announce(1, 11));
             let mut encoder = Encoder::new(48_000, Channels::Mono, Application::Audio).unwrap();
             encoder.set_bitrate(opus2::Bitrate::Bits(32_000)).unwrap();
             let mut reference = Decoder::new(48_000, Channels::Mono).unwrap();

@@ -229,11 +229,21 @@ fn paint_shade(p: &egui::Painter, rect: Rect, down: bool, alpha: f32) {
     p.add(egui::Shape::mesh(mesh));
 }
 
+/// A hover amount that eases in and out (snaps with Reduced Motion on).
+fn hover_ease(ui: &Ui, id: egui::Id, on: bool) -> f32 {
+    if super::motion::enabled() {
+        ui.ctx().animate_bool_with_time(id, on, 0.12)
+    } else {
+        f32::from(u8::from(on))
+    }
+}
+
 /// A rounded button face: fill, hover state and an icon. Returns the response.
 fn round_button(ui: &mut Ui, rect: Rect, id: egui::Id, fill: Color32, hover: Color32, glyph: &str, size: f32, color: Color32, tip: &str) -> egui::Response {
     let tip = crate::i18n::tr(tip);
     let resp = ui.interact(rect, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-    ui.painter().rect_filled(rect, 12.0, if resp.hovered() { hover } else { fill });
+    let h = hover_ease(ui, id.with("hover"), resp.hovered());
+    ui.painter().rect_filled(rect, 12.0, fill.lerp_to_gamma(hover, h));
     ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, icon_font(size), color);
     resp.on_hover_text(tip)
 }
@@ -259,9 +269,11 @@ impl Qucord {
         }
         let hidden = self.golive_ui.members_hidden;
         let t = &self.theme;
+        let h = hover_ease(ui, egui::Id::new("call_member_strip_hover"), response.hovered());
+        let fill = t.bg_tertiary.lerp_to_gamma(t.bg_hover, h);
+        let color = t.interactive_normal.lerp_to_gamma(t.header_primary, h);
         let p = ui.painter_at(button);
-        p.rect_filled(button.shrink(2.0_f32.min(button.width().min(button.height()) * 0.25)), 14.0, if response.hovered() { t.bg_hover } else { t.bg_tertiary });
-        let color = if response.hovered() { t.header_primary } else { t.interactive_normal };
+        p.rect_filled(button.shrink(2.0_f32.min(button.width().min(button.height()) * 0.25)), 14.0, fill);
         p.text(button.center() - vec2(12.0, 0.0), Align2::CENTER_CENTER, super::voice_menu::chevron(hidden), icon_font(12.0), color);
         p.text(button.center() + vec2(10.0, 0.0), Align2::CENTER_CENTER, icon::PEOPLE, icon_font(18.0), color);
     }
@@ -355,8 +367,10 @@ impl Qucord {
         let mut header_button = |ui: &mut Ui, id: &str, glyph: &str, on: bool, tip: &str| -> bool {
             let b = Rect::from_center_size(pos2(right - 12.0, cy), vec2(24.0, 24.0));
             right -= 40.0;
-            let r = ui.interact(b.expand(4.0), egui::Id::new(id), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-            ui.painter().text(b.center(), Align2::CENTER_CENTER, glyph, icon_font(22.0), if r.hovered() || on { t.header_primary } else { t.interactive_normal });
+            let rid = egui::Id::new(id);
+            let r = ui.interact(b.expand(4.0), rid, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            let h = hover_ease(ui, rid.with("hover"), r.hovered() || on);
+            ui.painter().text(b.center(), Align2::CENTER_CENTER, glyph, icon_font(22.0), t.interactive_normal.lerp_to_gamma(t.header_primary, h));
             r.on_hover_text(crate::i18n::tr(tip)).clicked()
         };
         let chat_on = self.golive_ui.chat_open;
@@ -914,7 +928,10 @@ impl Qucord {
         }
         let b = Rect::from_center_size(pos2(c.x, y + 24.0), vec2(156.0, 42.0));
         let r = ui.interact(b, egui::Id::new("call_join"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-        let fill = if r.hovered() { VOICE_GREEN.lerp_to_gamma(Color32::WHITE, 0.1) } else { VOICE_GREEN };
+        let h = hover_ease(ui, egui::Id::new("call_join_hover"), r.hovered());
+        let down = r.is_pointer_button_down_on();
+        let fill = VOICE_GREEN.lerp_to_gamma(Color32::WHITE, 0.1 * h);
+        let fill = if down { fill.lerp_to_gamma(Color32::BLACK, 0.16) } else { fill };
         ui.painter().rect_filled(b, 10.0, fill);
         ui.painter().text(b.center(), Align2::CENTER_CENTER, crate::i18n::tr(if self.is_stage(channel) { "Join Stage" } else { "Join Voice" }), bold_font(15.0), Color32::WHITE);
         if let Some(other) = self.voice.as_ref().map(|v| v.channel).filter(|c| *c != channel) {
@@ -1152,7 +1169,8 @@ fn square_button(ui: &mut Ui, rect: Rect, id: egui::Id, fill: Color32, hover: Co
     let tip = crate::i18n::tr(tip);
     let resp = ui.interact(rect, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
     super::a11y(&resp, egui::WidgetType::Button, tip);
-    ui.painter().rect_filled(rect, 8.0, if resp.hovered() { hover } else { fill });
+    let h = hover_ease(ui, id.with("hover"), resp.hovered());
+    ui.painter().rect_filled(rect, 8.0, fill.lerp_to_gamma(hover, h));
     ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, icon_font(24.0), color);
     resp.on_hover_text(tip)
 }
@@ -1188,7 +1206,8 @@ fn tile_buttons(ui: &mut Ui, rect: Rect, tile: &Tile, active: bool) -> Option<Ti
         let tip = crate::i18n::tr("More Options");
         let r = ui.interact(b, egui::Id::new(("call_tile_options", tile.id.0)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         super::a11y(&r, egui::WidgetType::Button, tip);
-        ui.painter().rect_filled(b, 8.0, if r.hovered() { Color32::from_black_alpha(200) } else { TAG_BG });
+        let h = hover_ease(ui, egui::Id::new(("call_tile_options_hover", tile.id.0)), r.hovered());
+        ui.painter().rect_filled(b, 8.0, TAG_BG.lerp_to_gamma(Color32::from_black_alpha(200), h));
         ui.painter().text(b.center(), Align2::CENTER_CENTER, icon::MORE, icon_font(16.0), Color32::WHITE);
         return r.on_hover_text(tip).clicked().then_some(TileAct::Menu(b));
     }
@@ -1203,9 +1222,10 @@ fn tile_buttons(ui: &mut Ui, rect: Rect, tile: &Tile, active: bool) -> Option<Ti
     let tip = crate::i18n::tr("Start watching multiple streams");
     let r = ui.interact(eye, egui::Id::new(("call_tile_beside", tile.id.0)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
     super::a11y(&r, egui::WidgetType::Button, tip);
+    let h = hover_ease(ui, egui::Id::new(("call_tile_beside_hover", tile.id.0)), r.hovered());
     let p = ui.painter();
-    p.rect_filled(eye, 10.0, Color32::from_black_alpha(if r.hovered() { 225 } else { 175 }));
-    p.rect_stroke(eye, 10.0, Stroke::new(1.0_f32, rgba(255, 255, 255, if r.hovered() { 70 } else { 28 })));
+    p.rect_filled(eye, 10.0, Color32::from_black_alpha((175.0 + 50.0 * h).round() as u8));
+    p.rect_stroke(eye, 10.0, Stroke::new(1.0_f32, rgba(255, 255, 255, (28.0 + 42.0 * h).round() as u8)));
     crate::golive::paint_eye_plus(p, eye.center(), eye.height() * 0.55, Color32::WHITE);
     r.on_hover_text(tip).clicked().then_some(TileAct::Beside)
 }

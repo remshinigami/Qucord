@@ -34,6 +34,8 @@ counters! {
     // rebuilt from the next one's FEC copy instead of guessed.
     JITTER_LATE: "late packets played",
     FEC_REBUILT: "lost packets decoded with FEC",
+    // Packets that arrived before their DAVE key and were decrypted once it came.
+    RETRIED: "packets decrypted after buffering",
     // Scheduling: the 20 ms media tick woke late and caught up, or stalled outright.
     LATE_TICKS: "late ticks",
     CATCH_UP_TICKS: "catch-up ticks",

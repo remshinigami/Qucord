@@ -2516,6 +2516,9 @@ impl Qucord {
         let mut new_choice: Option<Option<String>> = None;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
+            if color_swatch(ui, t, Some(&crate::style::qucord_gradient()), plain, choice.as_deref() == Some(crate::style::QUCORD_THEME), "Qucord").clicked() {
+                new_choice = Some(Some(crate::style::QUCORD_THEME.into()));
+            }
             if color_swatch(ui, t, account.as_ref(), plain, choice.is_none(), "Your Discord theme").clicked() {
                 new_choice = Some(None);
             }

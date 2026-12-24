@@ -251,9 +251,7 @@ impl Qucord {
             }
             None => crate::i18n::tr("Video player (ready)").into(),
         });
-        let page = if self.login_view.is_some() {
-            Some(crate::i18n::tr("Login page").into())
-        } else if self.captcha.as_ref().is_some_and(|c| c.view.is_some()) {
+        let page = if self.login.captcha_view.is_some() || self.captcha.as_ref().is_some_and(|c| c.view.is_some()) {
             Some(crate::i18n::tr("Captcha").into())
         } else {
             None

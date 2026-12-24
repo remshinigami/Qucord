@@ -40,7 +40,7 @@ impl Qucord {
             return;
         }
         let t = self.theme.clone();
-        let answer = Alert::new("update_confirm", crate::i18n::tr(LEAVE_TITLE), Button::critical(LEAVE_CONFIRM)).subtitle(crate::i18n::tr(LEAVE_BODY)).enter_confirms().show(ctx, &t, |_| {});
+        let answer = Alert::new("update_confirm", crate::i18n::tr(LEAVE_TITLE), Button::critical(LEAVE_CONFIRM)).subtitle(crate::i18n::tr(LEAVE_BODY)).enter_confirms().order(egui::Order::Tooltip).show(ctx, &t, |_| {});
         let confirm = answer.confirm;
         if confirm || answer.cancel {
             self.update_confirm = false;
@@ -65,7 +65,7 @@ impl Qucord {
         let Some(version) = self.updater.as_ref().and_then(|u| u.found()).filter(|v| self.update_declined.as_ref() != Some(v)) else { return };
         let t = self.theme.clone();
         let title = crate::i18n::trf(FOUND_TITLE, &[("version", &version)]);
-        let answer = Alert::new("update_found", &title, Button::primary("Update")).subtitle(crate::i18n::tr(FOUND_BODY)).enter_confirms().show(ctx, &t, |_| {});
+        let answer = Alert::new("update_found", &title, Button::primary("Update")).subtitle(crate::i18n::tr(FOUND_BODY)).enter_confirms().order(egui::Order::Tooltip).show(ctx, &t, |_| {});
         if answer.confirm {
             if let Some(u) = &self.updater {
                 u.install_found();

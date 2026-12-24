@@ -1958,6 +1958,28 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                 em.emit(Event::RelationshipDone { user: who, ok: true });
             }
             Command::PageRequest { request, wanted, reply } => crate::backend::page_request(request, wanted, reply),
+            Command::AuthPrepare => {}
+            Command::AuthLogin { attempt, .. } => {
+                let em = em.clone();
+                tokio::spawn(async move {
+                    sleep(Duration::from_millis(350)).await;
+                    em.emit(Event::Auth { attempt, result: Ok(discord::auth::Step::Token { token: "demo".into(), locale: None }) });
+                });
+            }
+            Command::AuthMfa { attempt, .. } => {
+                let em = em.clone();
+                tokio::spawn(async move {
+                    sleep(Duration::from_millis(350)).await;
+                    em.emit(Event::Auth { attempt, result: Ok(discord::auth::Step::Token { token: "demo".into(), locale: None }) });
+                });
+            }
+            Command::AuthSms { attempt, .. } => {
+                let em = em.clone();
+                tokio::spawn(async move {
+                    sleep(Duration::from_millis(250)).await;
+                    em.emit(Event::AuthSms { attempt, result: Ok(()) });
+                });
+            }
             Command::Typing(_)
             | Command::Token(_)
             | Command::SubscribeGuild(_)

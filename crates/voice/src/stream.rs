@@ -1085,24 +1085,33 @@ pub(crate) async fn run_stream(
                             }
                             5 => {
                                 let user = id(data, "user_id")?;
-                                if user != credentials.user && audio.is_some() && dave.contains(user) {
+                                if user != credentials.user && audio.is_some() {
                                     let value = u32::try_from(number(data, "ssrc")?).map_err(|_| "Invalid stream SSRC")?;
-                                    mixer.announce(user, value)?;
+                                    if value != 0 {
+                                        let _ = mixer.announce(user, value);
+                                    }
                                 }
                             }
                             12 => {
                                 let user = id(data, "user_id")?;
-                                if user != credentials.user && dave.contains(user) {
-                                    if let Some(decoder) = decoder.as_ref() {
+                                if user != credentials.user {
+                                    // Qucord: audio SSRCs are mapped whatever DAVE knows yet
+                                    // (see transport.rs); video keeps its DAVE gate.
+                                    if audio.is_some()
+                                        && let Some(value) = data["audio_ssrc"].as_u64().and_then(|v| u32::try_from(v).ok())
+                                        && value != 0
+                                    {
+                                        let _ = mixer.announce(user, value);
+                                    }
+                                    if dave.contains(user)
+                                        && let Some(decoder) = decoder.as_ref()
+                                    {
                                         let previous: Vec<_> = receivers.media_sources().collect();
                                         announce_video(&mut receivers, decoder, user, data)?;
                                         // A sender can appear after the initial wildcard subscription.
                                         if receivers.media_sources().ne(previous) {
                                             next_sink_wants = Instant::now();
                                         }
-                                    }
-                                    if audio.is_some() && let Some(value) = data["audio_ssrc"].as_u64().and_then(|v| u32::try_from(v).ok()).filter(|v| *v != 0) {
-                                        mixer.announce(user, value)?;
                                     }
                                 }
                             }

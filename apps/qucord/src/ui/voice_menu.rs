@@ -142,14 +142,17 @@ fn hover_fill() -> Color32 {
     overlay(0.16)
 }
 
-/// A row's hover background and text colour.
-fn row_bg(ui: &Ui, t: &Theme, row: Rect, hovered: bool) -> Color32 {
-    if hovered {
-        ui.painter().rect_filled(row, 4.0, hover_fill());
-        t.header_primary
+/// A row's hover background and text colour, eased in and out.
+fn row_bg(ui: &Ui, t: &Theme, row: Rect, id: egui::Id, on: bool) -> Color32 {
+    let h = if super::motion::enabled() {
+        ui.ctx().animate_bool_with_time(id.with("hover"), on, 0.1)
     } else {
-        t.text_normal
+        f32::from(u8::from(on))
+    };
+    if h > 0.0 {
+        ui.painter().rect_filled(row, 4.0, hover_fill().gamma_multiply(h));
     }
+    t.text_normal.lerp_to_gamma(t.header_primary, h)
 }
 
 /// "Input Device / Default ›": a two-line row that opens a submenu.
@@ -157,10 +160,7 @@ fn sub_row(ui: &mut Ui, t: &Theme, label: &str, sub: &str, open: bool) -> egui::
     let (label, sub) = (crate::i18n::tr(label), crate::i18n::tr(sub));
     let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
     super::a11y(&resp, egui::WidgetType::Button, label);
-    let fg = row_bg(ui, t, row, resp.hovered() || open);
-    if open && !resp.hovered() {
-        ui.painter().rect_filled(row, 4.0, hover_fill());
-    }
+    let fg = row_bg(ui, t, row, resp.id, resp.hovered() || open);
     let clip = ui.painter_at(row.with_max_x(row.right() - 28.0));
     clip.text(pos2(row.left() + 8.0, row.top() + 17.0), Align2::LEFT_CENTER, label, label_font(), if open { t.header_primary } else { fg });
     clip.text(pos2(row.left() + 8.0, row.top() + 35.0), Align2::LEFT_CENTER, sub, FontId::proportional(12.0), t.text_muted);
@@ -180,7 +180,7 @@ fn item_row(ui: &mut Ui, t: &Theme, glyph: Option<&str>, label: &str, danger: bo
             MUTED_RED
         }
     } else {
-        row_bg(ui, t, row, resp.hovered())
+        row_bg(ui, t, row, resp.id, resp.hovered())
     };
     let mut x = row.left() + 8.0;
     if let Some(g) = glyph {
@@ -195,7 +195,7 @@ fn item_row(ui: &mut Ui, t: &Theme, glyph: Option<&str>, label: &str, danger: bo
 fn check_row(ui: &mut Ui, t: &Theme, label: &str, checked: bool) -> egui::Response {
     let label = crate::i18n::tr(label);
     let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
-    let fg = row_bg(ui, t, row, resp.hovered());
+    let fg = row_bg(ui, t, row, resp.id, resp.hovered());
     ui.painter_at(row.with_max_x(row.right() - 34.0)).text(pos2(row.left() + 8.0, row.center().y), Align2::LEFT_CENTER, label, label_font(), fg);
     let b = Rect::from_center_size(pos2(row.right() - 18.0, row.center().y), vec2(18.0, 18.0));
     if checked {
@@ -218,7 +218,7 @@ fn check_row_sub(ui: &mut Ui, t: &Theme, label: &str, sub: &str, checked: bool) 
     job.wrap.max_width = width - 8.0 - 34.0;
     let galley = ui.fonts(|f| f.layout_job(job));
     let (row, resp) = ui.allocate_exact_size(vec2(width, 8.0 + 18.0 + 2.0 + galley.size().y + 8.0), Sense::click());
-    let fg = row_bg(ui, t, row, resp.hovered());
+    let fg = row_bg(ui, t, row, resp.id, resp.hovered());
     ui.painter_at(row.with_max_x(row.right() - 34.0)).text(pos2(row.left() + 8.0, row.top() + 17.0), Align2::LEFT_CENTER, label, label_font(), fg);
     ui.painter().galley(pos2(row.left() + 8.0, row.top() + 28.0), galley, t.text_muted);
     let b = Rect::from_center_size(pos2(row.right() - 18.0, row.center().y), vec2(18.0, 18.0));
@@ -242,7 +242,7 @@ fn radio_row(ui: &mut Ui, t: &Theme, label: &str, selected: bool) -> egui::Respo
 fn radio_row_sub(ui: &mut Ui, t: &Theme, label: &str, sub: &str, selected: bool) -> egui::Response {
     let label = crate::i18n::tr(label);
     let (row, resp) = ui.allocate_exact_size(vec2(ui.available_width(), if sub.is_empty() { 36.0 } else { 52.0 }), Sense::click());
-    let fg = row_bg(ui, t, row, resp.hovered());
+    let fg = row_bg(ui, t, row, resp.id, resp.hovered());
     let clip = ui.painter_at(row.with_max_x(row.right() - 34.0));
     let color = if selected { t.header_primary } else { fg };
     if sub.is_empty() {
