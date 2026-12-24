@@ -28,4 +28,4 @@ Qucord ships with built-in plugins (message logger, fake nitro, translate, text 
 
 ## License
 
-Source-available under the [PolyForm Noncommercial 1.0.0](LICENSE). Based on [RustCord](https://github.com/VRonGitHub/RustCord) by VRonGitHub; third-party components keep their own licenses (see `THIRD_PARTY_NOTICES.md`).
+Source-available under the [PolyForm Noncommercial 1.0.0](LICENSE). Third-party components keep their own licenses (see `THIRD_PARTY_NOTICES.md`).

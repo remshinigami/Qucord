@@ -486,7 +486,7 @@ fn server_icon(ui: &mut Ui, t: &Theme, a: IconArgs) -> Response {
     if !drawn {
         super::dock::scaled(ui, rest, icon_rect, |ui| {
             if a.home {
-                super::home_button::paint(ui, t, rest, icon_rect.width() / rest.width(), hot);
+                super::home_button::paint(ui, rest, icon_rect.width() / rest.width());
                 return;
             }
             super::fill_squircle(ui.painter(), rest, if hot { t.accent } else { rail_tile() });
@@ -2498,7 +2498,7 @@ impl Qucord {
                                 let resp = ui.interact(av, egui::Id::new(("voice_avatar", id.0, uid.0)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
                                 paint_avatar(ui, av, user.map(|u| u.avatar_or_default(48)), &name);
                                 if self.is_speaking(uid) {
-                                    ui.painter().circle_stroke(av.center(), 13.0, Stroke::new(2.0_f32, Color32::from_rgb(0x23, 0xa5, 0x5a)));
+                                    ui.painter().circle_stroke(av.center(), 13.0, Stroke::new(crate::style::speaking_ring(2.0), crate::style::speaking_glow(1.0)));
                                 }
                                 let resp = resp.on_hover_text(&name);
                                 if resp.secondary_clicked() {
@@ -2537,9 +2537,9 @@ impl Qucord {
                             }
                             let av = Rect::from_center_size(pos2(row.left() + 16.0, r.center().y), vec2(24.0, 24.0));
                             paint_avatar(ui, av, user.as_ref().map(|u| u.avatar_or_default(48)), &uname);
-                            // Green ring while they talk (in the call you are in).
+                            // Glowing ring while they talk (in the call you are in).
                             if self.is_speaking(uid) {
-                                ui.painter().circle_stroke(av.center(), av.width() / 2.0 + 1.0, Stroke::new(2.0_f32, Color32::from_rgb(0x23, 0xa5, 0x5a)));
+                                ui.painter().circle_stroke(av.center(), av.width() / 2.0 + 1.0, Stroke::new(crate::style::speaking_ring(2.0), crate::style::speaking_glow(1.0)));
                             }
                             let mut flags = self.store.voice_flags_in(*id, uid);
                             if Some(uid) == self.store.me_id() && self.voice.as_ref().is_some_and(|v| v.channel == *id) {
@@ -3247,9 +3247,9 @@ impl Qucord {
         if let Some(deco) = me.as_ref().and_then(|m| super::decoration_uri(m, resp.hovered())) {
             egui::Image::new(deco).paint_at(ui, av.expand(av.width() * 0.1));
         }
-        // Green ring while you talk in a call, like the channel list's.
+        // Glowing ring while you talk in a call, like the channel list's.
         if self.store.me_id().is_some_and(|id| self.is_speaking(id)) {
-            ui.painter().circle_stroke(av.center(), av.width() / 2.0 + 1.0, Stroke::new(2.0_f32, Color32::from_rgb(0x23, 0xa5, 0x5a)));
+            ui.painter().circle_stroke(av.center(), av.width() / 2.0 + 1.0, Stroke::new(crate::style::speaking_ring(2.0), crate::style::speaking_glow(1.0)));
         }
         // The ring is Discord's cut-out: the panel's own colour under the dot.
         let dot = av.right_bottom() - vec2(5.0, 5.0);

@@ -19,14 +19,15 @@ use std::time::{Duration, Instant};
 const MAX_CONCURRENT: usize = 12;
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 /// Downloaded (still compressed) image files kept in memory.
-const BYTES_BUDGET: usize = 48 * 1024 * 1024;
+const BYTES_BUDGET: usize = 32 * 1024 * 1024;
 /// With a disk cache, a downloaded file is only needed until it's decoded
 /// (the texture then holds the picture); one not asked for in this long is
 /// dropped from memory and re-read from disk if it's ever needed again.
-/// (30 s: a channel's worth of pictures and clips is ~40 MB of files.)
-const BYTES_TTL: Duration = Duration::from_secs(30);
+/// (20 s: a channel's worth of pictures and clips is ~40 MB of files, so the
+/// budget evicts down to 24 MB and anything untouched for 20 s goes too.)
+const BYTES_TTL: Duration = Duration::from_secs(20);
 /// Textures not drawn for this long are freed.
-const TEXTURE_TTL: Duration = Duration::from_secs(45);
+const TEXTURE_TTL: Duration = Duration::from_secs(30);
 const EMOJI_TTL: Duration = Duration::from_secs(600);
 
 /// Windows-rendered or Discord custom emoji.
@@ -1015,8 +1016,8 @@ impl BytesLoader for NetImages {
                 }
                 // Keep within budget: drop the least recently used files, but
                 // never the one that just came. A file over three quarters of
-                // the budget (36-64 MB) used to drop itself here before its
-                // decoder could take it, and was downloaded again, endlessly.
+                // the budget used to drop itself here before its decoder could
+                // take it, and was downloaded again, endlessly.
                 let size = |e: &Entry| if let Entry::Ready(b, _, _) = e { b.len() } else { 0 };
                 let mut total: usize = c.values().map(size).sum();
                 if total > BYTES_BUDGET {

@@ -1282,11 +1282,11 @@ fn paint_tile_body(ui: &mut Ui, t: &Theme, rect: Rect, tile: &Tile, watched: boo
         let size = (rect.height() * 0.45).min(80.0);
         let av = Rect::from_center_size(rect.center(), vec2(size, size));
         if s > 0.0 {
-            p.circle_filled(av.center(), size / 2.0 + 4.0 + 6.0 * s, VOICE_GREEN.gamma_multiply(0.16 * s));
+            p.circle_filled(av.center(), size / 2.0 + 4.0 + 6.0 * s, crate::style::speaking_glow(0.16 * s));
         }
         paint_avatar(ui, av, person.user.as_ref().map(|u| u.avatar_or_default(if size > 64.0 { 256 } else { 128 })), &person.name);
         if s > 0.0 {
-            p.circle_stroke(av.center(), size / 2.0 + 3.0, Stroke::new(3.0_f32, VOICE_GREEN.gamma_multiply(s)));
+            p.circle_stroke(av.center(), size / 2.0 + 3.0, Stroke::new(crate::style::speaking_ring(3.0), crate::style::speaking_glow(s)));
         }
         if let Some(deco) = person.user.as_ref().and_then(|u| super::decoration_uri(u, resp.hovered())) {
             egui::Image::new(deco).paint_at(ui, av.expand(av.width() * 0.1));
@@ -1301,7 +1301,7 @@ fn paint_tile_body(ui: &mut Ui, t: &Theme, rect: Rect, tile: &Tile, watched: boo
         egui::Image::new((tex.id(), pic.size())).rounding(Rounding::same(r)).paint_at(ui, pic);
     }
     if s > 0.0 {
-        p.rect_stroke(rect.shrink(1.0), r - 1.0, Stroke::new(2.0_f32, VOICE_GREEN.gamma_multiply(s)));
+        p.rect_stroke(rect.shrink(1.0), r - 1.0, Stroke::new(crate::style::speaking_ring(2.0), crate::style::speaking_glow(s)));
     }
     if tile.screen {
         crate::golive::paint_live(&p, pos2(rect.left() + 12.0, rect.top() + 20.0), 11.0);
@@ -1591,8 +1591,8 @@ impl Qucord {
                     ui.ctx().animate_bool_with_time(egui::Id::new(("dm_call_speaking", id.0)), speaking, 0.12)
                 };
                 if s > 0.0 {
-                    // Discord's speaking ring: 2 px of green, 2 px out from the avatar.
-                    p.circle_stroke(av.center(), size / 2.0 + 3.0, Stroke::new(2.0_f32, VOICE_GREEN.gamma_multiply(s)));
+                    // Discord's speaking ring: 2 px, 2 px out from the avatar.
+                    p.circle_stroke(av.center(), size / 2.0 + 3.0, Stroke::new(crate::style::speaking_ring(2.0), crate::style::speaking_glow(s)));
                 }
                 if presence == Presence::InCall {
                     let flags = self.store.voice_flags_in(channel, *id);

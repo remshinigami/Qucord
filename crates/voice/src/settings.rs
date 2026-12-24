@@ -47,6 +47,9 @@ pub struct AudioSettings {
     /// Discord's "Stream Attenuation": how much (`0.0..=1.0`) watched Go Live audio is
     /// lowered while someone else in the call talks; `0.0` leaves it alone.
     pub stream_attenuation: f32,
+    /// Pitch of the microphone in semitones, `-5.0..=5.0`: negative is deeper, positive is
+    /// higher (childlike); `0.0` leaves the voice as it is.
+    pub pitch: f32,
 }
 impl Default for AudioSettings {
     fn default() -> Self {
@@ -62,6 +65,7 @@ impl Default for AudioSettings {
             input_sensitivity_db: f32::from(crate::audio::SEND_THRESHOLD_DB),
             automatic_sensitivity: false,
             stream_attenuation: 0.0,
+            pitch: 0.0,
         }
     }
 }
@@ -79,6 +83,7 @@ static ISOLATION: AtomicBool = AtomicBool::new(false);
 static ECHO_CANCELLATION: AtomicBool = AtomicBool::new(false);
 static GAIN_CONTROL: AtomicBool = AtomicBool::new(false);
 static STREAM_ATTENUATION: AtomicU32 = AtomicU32::new(0);
+static PITCH: AtomicU32 = AtomicU32::new(0);
 
 fn devices() -> std::sync::MutexGuard<'static, (Option<String>, Option<String>)> {
     DEVICES
@@ -115,6 +120,12 @@ pub fn set_audio_settings(settings: &AudioSettings) {
         0.0
     };
     STREAM_ATTENUATION.store(attenuation.to_bits(), Ordering::Release);
+    let pitch = if settings.pitch.is_finite() {
+        settings.pitch.clamp(-5.0, 5.0)
+    } else {
+        0.0
+    };
+    PITCH.store(pitch.to_bits(), Ordering::Release);
     let mut chosen = devices();
     let wanted = (settings.input_device.clone(), settings.output_device.clone());
     if *chosen != wanted {
@@ -138,12 +149,18 @@ pub fn audio_settings() -> AudioSettings {
         input_sensitivity_db: f32::from(send_threshold_db()),
         automatic_sensitivity: AUTO_SENSITIVITY.load(Ordering::Acquire),
         stream_attenuation: stream_attenuation(),
+        pitch: pitch(),
     }
 }
 
 /// How much watched streams are lowered while others talk (`0.0..=1.0`).
 pub(crate) fn stream_attenuation() -> f32 {
     f32::from_bits(STREAM_ATTENUATION.load(Ordering::Acquire))
+}
+
+/// Microphone pitch in semitones (`-5.0..=5.0`; `0.0` is off).
+pub(crate) fn pitch() -> f32 {
+    f32::from_bits(PITCH.load(Ordering::Acquire))
 }
 
 /// Automatic input sensitivity in effect: chosen, and Voice Isolation's RNNoise running
@@ -269,6 +286,7 @@ pub(crate) struct Processing {
     echo: Option<Box<crate::echo::Canceller>>,
     agc: Option<crate::agc::Agc>,
     denoiser: Option<Box<nnnoiseless::DenoiseState<'static>>>,
+    pitch: PitchShifter,
     /// Whether the last frame can open the send gate (None in Studio).
     speech: Option<bool>,
     /// Frames left in which a key strike's ringing can't count as a voice.
@@ -348,12 +366,85 @@ impl Processing {
             self.transient = 0;
         }
         scale(frame, input_gain());
+        self.pitch.apply(frame, pitch());
         raised
     }
 
     /// Use the processing state for this frame, even if the setting changed meanwhile.
     pub fn isolation_speech(&self) -> Option<bool> {
         self.speech
+    }
+}
+
+/// Time-domain pitch shifter for the microphone (Settings → Voice & Video →
+/// Pitch): two read taps sweep through a 3072-sample (64 ms) window of the
+/// last input, each reading at `2^(semitones/12)` times the input speed and
+/// crossfading with sin²/cos² weights, so the pitch moves while the frame
+/// length and timing stay the same. Up to 67 ms of added latency while on
+/// (the window is long enough to keep the pitch within a fraction of a
+/// semitone instead of smearing it into audible sidebands).
+/// At 0 semitones it is bypassed entirely.
+#[derive(Default)]
+struct PitchShifter {
+    /// The last [`PitchShifter::LEN`] input samples; empty while bypassed.
+    history: Vec<f32>,
+    /// Next slot to write in `history`.
+    write: usize,
+    /// Sweep position of the first tap in `0.0..1.0`.
+    phase: f32,
+}
+
+impl PitchShifter {
+    /// Sweep length in samples: the distance a tap jumps when it wraps.
+    const WINDOW: usize = 3072;
+    /// Samples behind the newest input the shortest tap reads (hides the wrap).
+    const BASE_DELAY: usize = 128;
+    /// Ring buffer length: `BASE_DELAY + WINDOW` plus room for the interpolation.
+    const LEN: usize = 4096;
+
+    /// Read `history` `delay` samples behind `write` (linear interpolation).
+    fn tap(history: &[f32], write: usize, delay: f32) -> f32 {
+        let len = history.len();
+        let pos = (write as f32 - delay).rem_euclid(len as f32);
+        let i0 = pos as usize;
+        let frac = pos - i0 as f32;
+        let next = if i0 + 1 == len { 0 } else { i0 + 1 };
+        history[i0] + (history[next] - history[i0]) * frac
+    }
+
+    /// Shift `frame` by `semitones` (-5..=5); zero (or nearly) leaves it untouched.
+    fn apply(&mut self, frame: &mut Frame, semitones: f32) {
+        if semitones.abs() < 0.01 {
+            if !self.history.is_empty() {
+                self.history.clear();
+                self.write = 0;
+                self.phase = 0.0;
+            }
+            return;
+        }
+        if self.history.is_empty() {
+            self.history.resize(Self::LEN, 0.0);
+        }
+        let ratio = 2f32.powf(semitones / 12.0);
+        let step = (1.0 - ratio) / Self::WINDOW as f32;
+        let tau = std::f32::consts::PI;
+        for sample in frame.iter_mut() {
+            let x = *sample;
+            self.history[self.write] = x;
+            let p = self.phase;
+            let q = (p + 0.5).rem_euclid(1.0);
+            let d1 = Self::BASE_DELAY as f32 + p * Self::WINDOW as f32;
+            let d2 = Self::BASE_DELAY as f32 + q * Self::WINDOW as f32;
+            let (s1, s2) = ((tau * p).sin(), (tau * q).sin());
+            let a = Self::tap(&self.history, self.write, d1);
+            let b = Self::tap(&self.history, self.write, d2);
+            *sample = a * s1 * s1 + b * s2 * s2;
+            self.write += 1;
+            if self.write == Self::LEN {
+                self.write = 0;
+            }
+            self.phase = (p + step).rem_euclid(1.0);
+        }
     }
 }
 
@@ -530,6 +621,7 @@ mod tests {
             input_sensitivity_db: -200.0,
             automatic_sensitivity: true,
             stream_attenuation: 7.0,
+            pitch: -9.0,
         });
         let now = audio_settings();
         assert!(now.listen_to_mic && now.echo_cancellation);
@@ -539,6 +631,7 @@ mod tests {
         assert!(now.voice_isolation && now.automatic_gain_control && now.automatic_sensitivity);
         assert!(automatic_sensitivity(), "with Voice Isolation on");
         assert_eq!(now.stream_attenuation, 1.0);
+        assert_eq!(now.pitch, -5.0);
         assert!(device_revision() > before);
         // Changing only volumes keeps the device revision (no device reopen).
         let revision = device_revision();
@@ -602,6 +695,51 @@ mod tests {
         }
         GAIN_CONTROL.store(false, Ordering::Release);
         ISOLATION.store(false, Ordering::Release);
+    }
+
+    /// Steady-state frequency of a 440 Hz tone after `semitones` of shifting,
+    /// counted from rising zero crossings over the last half second.
+    fn shifted_frequency(semitones: f32) -> f32 {
+        let mut shifter = PitchShifter::default();
+        let mut phase = 0.0f32;
+        let mut out = Vec::with_capacity(96_000);
+        for _ in 0..100 {
+            let mut frame: Frame = std::array::from_fn(|_| {
+                let sample = 0.2 * phase.sin();
+                phase += std::f32::consts::TAU * 440.0 / 48_000.0;
+                sample
+            });
+            shifter.apply(&mut frame, semitones);
+            out.extend_from_slice(&frame);
+        }
+        let tail = &out[out.len() - 24_000..];
+        let mut crossings = 0;
+        for pair in tail.windows(2) {
+            if pair[0] <= 0.0 && pair[1] > 0.0 {
+                crossings += 1;
+            }
+        }
+        crossings as f32 * 48_000.0 / tail.len() as f32
+    }
+
+    #[test]
+    fn pitch_shifter_moves_the_voice_and_bypasses_at_zero() {
+        let _serial = test_serial();
+        for (semitones, expected) in [(5.0, 587.33), (-5.0, 329.63), (0.0, 440.0), (12.0, 880.0)] {
+            let measured = shifted_frequency(semitones);
+            assert!(
+                (measured - expected).abs() / expected < 0.02,
+                "semitones {semitones}: measured {measured:.1} Hz, expected {expected:.1} Hz"
+            );
+        }
+        // At zero the frame passes through untouched (Processing bypass).
+        let mut processing = Processing::default();
+        let original: Frame = std::array::from_fn(|i| (i as f32 * 0.01).sin() * 0.25);
+        let mut frame = original;
+        let raised = processing.apply(&mut frame);
+        assert_eq!(raised, 0.0);
+        assert_eq!(frame, original);
+        assert!(shifted_frequency(3.0) > 440.0 && shifted_frequency(-3.0) < 440.0);
     }
 
     #[test]

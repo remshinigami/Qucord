@@ -850,7 +850,7 @@ fn avatar(ui: &mut Ui, input: &Input, key: Option<ImageKey>, seed: u64, name: &s
         }
     }
     if speaking {
-        p.circle_stroke(r.center(), size / 2.0 + 2.0, Stroke::new(2.0_f32, VOICE_GREEN));
+        p.circle_stroke(r.center(), size / 2.0 + 2.0, Stroke::new(crate::style::speaking_ring(2.0), crate::style::speaking_glow(1.0)));
     }
 }
 

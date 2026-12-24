@@ -262,7 +262,7 @@ pub(super) fn jump_to_streamer_mode(ctx: &egui::Context) {
 }
 
 /// Streamer Mode's section on the Appearance page.
-const STREAMER_MODE_SECTION: usize = 7;
+const STREAMER_MODE_SECTION: usize = 8;
 
 /// One line of text from `left` (its middle at `y`), ending in "…" where it
 /// would pass `max_w` (the sidebar's labels in a narrow window). Its width.
@@ -660,7 +660,7 @@ const NAV: &[(&str, &[Page])] = &[
         "Experience",
         &[
             page(SettingsTab::VoiceVideo, "Voice & Video", "voice", VOICE_SECTIONS),
-            page(SettingsTab::Appearance, "Appearance", "appearance", &["Theme", "UI Themes", "App Icon", "Messages", "Chat Box", "Typing Effects", "Search", "Streamer Mode"]),
+            page(SettingsTab::Appearance, "Appearance", "appearance", &["Theme", "UI Themes", "App Icon", "Messages", "Chat Box", "Typing Effects", "Speaking Glow", "Search", "Streamer Mode"]),
             page(SettingsTab::Accessibility, "Accessibility", "accessibility", &["Text Readability", "Visual Density", "Colour & Contrast", "Reduced Motion", "Audio & Screen Reader"]),
             page(SettingsTab::System, "System", "system", SYSTEM_SECTIONS),
             page(SettingsTab::Language, "Language & Time", "language", &[]),
@@ -2655,7 +2655,10 @@ impl Qucord {
         section(ui, t, 5, "Typing Effects");
         self.typing_effects(ui, t);
 
-        section(ui, t, 6, "Search");
+        section(ui, t, 6, "Speaking Glow");
+        self.speaking_glow(ui, t);
+
+        section(ui, t, 7, "Search");
         // Discord's choice of where a search from a DM looks.
         if self.proto_ready() {
             subheading(ui, t, "By default, searching in DMs...");
@@ -2782,6 +2785,49 @@ impl Qucord {
         }
         if crate::ui::REDUCED_MOTION.load(std::sync::atomic::Ordering::Relaxed) && (style.anim != 0 || style.color == 3) {
             note(ui, t, "Reduced Motion is on (Accessibility), so the text stays still and animated colours don't move.");
+        }
+    }
+
+    /// Appearance → Speaking Glow: the colour and strength of the ring, halo
+    /// and tile border around whoever is talking, with a small preview.
+    fn speaking_glow(&mut self, ui: &mut Ui, t: &Theme) {
+        note(ui, t, "The colour and strength of the ring and border around whoever is talking in a call.");
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            ui.set_height(36.0);
+            ui.label(RichText::new(crate::i18n::tr("Colour")).font(crate::style::medium(16.0)).color(t.header_primary));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().interact_size = vec2(56.0, 32.0);
+                ui.spacing_mut().item_spacing.x = 8.0;
+                changed |= egui::color_picker::color_edit_button_srgb(ui, &mut self.prefs.speaking_glow_color).changed();
+            });
+        });
+        subheading(ui, t, "Strength");
+        let mut strength = self.prefs.speaking_glow_strength.clamp(0.0, 2.0) * 100.0;
+        let r = ui.add(Slider::new(&mut strength, 0.0..=200.0).clamping(egui::SliderClamping::Edits).step_by(5.0).suffix("%"));
+        if r.changed() {
+            self.prefs.speaking_glow_strength = (strength / 100.0).clamp(0.0, 2.0);
+            crate::style::set_speaking_glow(self.prefs.speaking_glow_color, self.prefs.speaking_glow_strength);
+        }
+        if r.drag_stopped() || (r.changed() && !r.dragged()) {
+            self.save_prefs();
+        }
+        // Preview: a round avatar with Discord's speaking ring and halo.
+        ui.add_space(8.0);
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 64.0), Sense::hover());
+        if ui.is_rect_visible(rect) {
+            let p = ui.painter();
+            let c = pos2(rect.left() + 32.0, rect.center().y);
+            let s = crate::style::speaking_strength();
+            if s > 0.0 {
+                p.circle_filled(c, 20.0 + 4.0 + 6.0 * s.min(1.0), crate::style::speaking_glow(0.16));
+                p.circle_stroke(c, 20.0 + 3.0, Stroke::new(crate::style::speaking_ring(3.0), crate::style::speaking_glow(1.0)));
+            }
+            p.circle_filled(c, 20.0, t.bg_tertiary);
+            p.text(c, Align2::CENTER_CENTER, "Q", FontId::proportional(18.0), t.header_primary);
+        }
+        if changed {
+            self.save_prefs();
         }
     }
 
@@ -3955,6 +4001,26 @@ impl Qucord {
                 .color(t.text_muted),
             );
         }
+
+        ui.add_space(16.0);
+        field_label(ui, t, "Pitch");
+        {
+            let (track, _) = ui.allocate_exact_size(vec2(ui.available_width().min(420.0), 24.0), Sense::hover());
+            let mut v = self.voice_ui.prefs.pitch.clamp(-5.0, 5.0) + 5.0;
+            let (changed, done) = super::voice_menu::paint_slider_fmt(ui, t, egui::Id::new("settings_pitch"), track, &mut v, 10.0, |v| {
+                let p = (v.round() as i32 - 5).clamp(-5, 5);
+                if p > 0 { format!("+{p}") } else if p < 0 { format!("-{}", -p) } else { "0".to_string() }
+            });
+            if changed || done {
+                self.voice_ui.prefs.pitch = (v - 5.0).clamp(-5.0, 5.0);
+                if done {
+                    self.voice_ui.changed();
+                } else {
+                    self.voice_ui.apply();
+                }
+            }
+        }
+        note(ui, t, "Lower is deeper, higher is higher and more childlike. 0 leaves your voice as it is.");
 
         ui.add_space(16.0);
         subheading(ui, t, "Input Profile");

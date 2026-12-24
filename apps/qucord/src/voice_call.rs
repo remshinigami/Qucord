@@ -372,6 +372,9 @@ pub struct VoicePrefs {
     /// someone else in the call talks, by `stream_attenuation_strength` percent (50 by default).
     pub stream_attenuation: bool,
     pub stream_attenuation_strength: f32,
+    /// "Pitch": your microphone's pitch in semitones, -5 to +5 (lower is deeper,
+    /// higher is higher / childlike); 0 leaves your voice as it is.
+    pub pitch: f32,
     /// People muted for you only (Discord's local "Mute").
     pub local_mutes: HashSet<u64>,
     /// People whose soundboard sounds don't play for you ("Mute Soundboard").
@@ -482,6 +485,7 @@ impl Default for VoicePrefs {
             stream_mutes: Default::default(),
             stream_attenuation: true,
             stream_attenuation_strength: 50.0,
+            pitch: 0.0,
             local_mutes: Default::default(),
             local_soundboard_mutes: Default::default(),
             disabled_videos: Default::default(),
@@ -650,6 +654,7 @@ impl VoicePrefs {
             input_sensitivity_db: self.input_sensitivity,
             automatic_sensitivity: self.auto_sensitivity(),
             stream_attenuation: if self.stream_attenuation { self.stream_attenuation_strength.clamp(0.0, 100.0) / 100.0 } else { 0.0 },
+            pitch: if self.pitch.is_finite() { self.pitch.clamp(-5.0, 5.0) } else { 0.0 },
         }
     }
 }

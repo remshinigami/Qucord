@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, Rounding, Stroke, Visuals};
 use qucord::theme::Palette;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 #[derive(Clone, Debug)]
 pub struct Theme {
@@ -436,6 +436,38 @@ fn brand_shade(accent: Color32, shade: Color32) -> Color32 {
 pub fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color32 {
     let m = |c: u8| ((c as u16 * a as u16 + 127) / 255) as u8;
     Color32::from_rgba_premultiplied(m(r), m(g), m(b), a)
+}
+
+/// Speaking glow (Settings → Appearance → Speaking Glow): the colour of the
+/// ring, halo and tile border around whoever is talking, and how strong they
+/// are (1.0 = 100 %).
+static SPEAKING_COLOR: AtomicU32 = AtomicU32::new(0x23a55a);
+static SPEAKING_STRENGTH: AtomicU32 = AtomicU32::new(1.0f32.to_bits());
+
+/// Set the speaking glow from the saved preferences (`strength` 0–2).
+pub fn set_speaking_glow(rgb: [u8; 3], strength: f32) {
+    let (r, g, b) = (rgb[0] as u32, rgb[1] as u32, rgb[2] as u32);
+    SPEAKING_COLOR.store((r << 16) | (g << 8) | b, Ordering::Relaxed);
+    let s = if strength.is_finite() { strength.clamp(0.0, 2.0) } else { 1.0 };
+    SPEAKING_STRENGTH.store(s.to_bits(), Ordering::Relaxed);
+}
+
+/// How strong the speaking glow is: 0 (off) to 2 (200 %).
+pub fn speaking_strength() -> f32 {
+    f32::from_bits(SPEAKING_STRENGTH.load(Ordering::Relaxed))
+}
+
+/// The speaking glow colour at `alpha` (0–1), scaled by the strength setting.
+pub fn speaking_glow(alpha: f32) -> Color32 {
+    let packed = SPEAKING_COLOR.load(Ordering::Relaxed);
+    let a = (alpha * speaking_strength()).clamp(0.0, 1.0);
+    rgba((packed >> 16) as u8, (packed >> 8) as u8, packed as u8, (a * 255.0).round() as u8)
+}
+
+/// Width of a speaking ring `base` px wide at 100 %, following the strength.
+pub fn speaking_ring(base: f32) -> f32 {
+    let s = speaking_strength();
+    if s > 0.0 { (base * s).max(0.5) } else { 0.0 }
 }
 
 /// Discord's translucent "mod" overlay: hsl(240 4% 60.784%) at `a`.

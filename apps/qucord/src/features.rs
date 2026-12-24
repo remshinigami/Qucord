@@ -841,6 +841,10 @@ pub struct LocalPrefs {
     pub typing_color_anim: u8,
     pub typing_color_a: [u8; 3],
     pub typing_color_b: [u8; 3],
+    /// Appearance → Speaking Glow: the colour of the ring, halo and tile
+    /// border around whoever is talking, and its strength (0–2; 1 is 100 %).
+    pub speaking_glow_color: [u8; 3],
+    pub speaking_glow_strength: f32,
     // ---- More of Discord's own switches ----
     /// Chat Message Display → Compact: time, name and text on one line.
     pub compact_chat: bool,
@@ -1010,6 +1014,8 @@ impl Default for LocalPrefs {
             typing_color_anim: 0,
             typing_color_a: [88, 101, 242],
             typing_color_b: [235, 69, 158],
+            speaking_glow_color: [0x23, 0xa5, 0x5a],
+            speaking_glow_strength: 1.0,
             compact_chat: false,
             compact_avatars: false,
             profile_themes: true,
@@ -1210,6 +1216,7 @@ pub fn apply_prefs(prefs: &LocalPrefs) {
     crate::dates::set_clock(prefs.clock());
     crate::spellcheck::ENABLED.store(prefs.spellcheck, Relaxed);
     crate::ui::STICKER_ANIM.store(sticker_animation(prefs.animate_stickers, prefs.high_performance), Relaxed);
+    crate::style::set_speaking_glow(prefs.speaking_glow_color, prefs.speaking_glow_strength);
 }
 
 /// Discord's "Play sticker animations" (0 always, 1 on hover, 2 never) as

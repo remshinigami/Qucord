@@ -155,7 +155,7 @@ pub struct Playing {
 /// output keeps an audio thread mixing silence for as long as it is open.
 const OUTPUT_IDLE: Duration = Duration::from_secs(30);
 /// Downloaded audio files kept, in all (besides the one playing).
-const CACHE_BYTES: usize = 32 << 20;
+const CACHE_BYTES: usize = 16 << 20;
 
 #[derive(Default)]
 pub struct AudioPlayer {

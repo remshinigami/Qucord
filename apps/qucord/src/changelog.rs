@@ -11,6 +11,17 @@ pub struct Release {
 
 pub const RELEASES: &[Release] = &[
     Release {
+        version: "1.0.2",
+        notes: r#"### Added
+- Settings → Appearance now has a **Speaking Glow** section: pick the colour of the ring, halo and border around whoever is talking in a call, and set how strong they are (0-200%).
+- New **Pitch** slider for your microphone in the voice menu and in Settings → Voice & Video: lower your voice up to 5 semitones deeper or raise it up to 5 semitones higher; 0 leaves it unchanged.
+- The Direct Messages button at the top of the server list is now just the big Q logo, with no tile behind it.
+
+### Changed
+- Lower memory use while browsing images and messages: decoded pictures and downloaded files are kept for less time, and memory left over after reading far back in a channel is returned right away. Every feature and visual stays the same.
+- Cleaned up leftover old project names in the project files, credits and bundled fonts."#,
+    },
+    Release {
         version: "1.0.1",
         notes: r#"### Added
 - Clicking someone in a voice call — their tile, or their avatar in a DM call — now brings them onto the big stage view with a short animation. Right-click still opens their menu and profile.

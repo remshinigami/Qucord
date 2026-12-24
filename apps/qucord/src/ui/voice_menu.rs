@@ -82,6 +82,7 @@ enum Act {
     CustomProfile,
     InputVolume(f32, bool),
     OutputVolume(f32, bool),
+    Pitch(f32, bool),
     ToggleDeafen,
     ListenToMic,
     Sensitivity(f32, bool),
@@ -578,6 +579,15 @@ impl Qucord {
                                         acts.push(Act::Sensitivity(v - 70.0, done));
                                     }
                                 }
+                                // Pitch: -5 (deepest) on the left, 0 in the middle, +5 on the right.
+                                let mut pitch = self.voice_ui.prefs.pitch.clamp(-5.0, 5.0) + 5.0;
+                                let (changed, done) = slider_row_fmt(ui, &t, egui::Id::new("vm_in_pitch"), "Pitch", &mut pitch, 10.0, |v| {
+                                    let p = (v.round() as i32 - 5).clamp(-5, 5);
+                                    if p > 0 { format!("+{p}") } else if p < 0 { format!("-{}", -p) } else { "0".to_string() }
+                                });
+                                if changed || done {
+                                    acts.push(Act::Pitch(pitch - 5.0, done));
+                                }
                             }
                             if kind != VoiceMenuKind::Input {
                                 let (changed, done) = slider_row(ui, &t, egui::Id::new("vm_out_vol"), "Output Volume", &mut out_vol, 200.0);
@@ -944,6 +954,14 @@ impl Qucord {
                 }
                 Act::OutputVolume(v, done) => {
                     self.voice_ui.prefs.output_volume = v;
+                    if done {
+                        self.voice_ui.changed();
+                    } else {
+                        self.voice_ui.apply();
+                    }
+                }
+                Act::Pitch(v, done) => {
+                    self.voice_ui.prefs.pitch = v.clamp(-5.0, 5.0);
                     if done {
                         self.voice_ui.changed();
                     } else {

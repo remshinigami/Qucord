@@ -2998,6 +2998,12 @@ impl Store {
             }
             if cut > 0 {
                 cm.list.drain(..cut);
+                // A channel scrolled far back grew a list of thousands of
+                // messages (capacity included): give that memory back now
+                // instead of keeping it until the channel itself is evicted.
+                if cm.list.capacity() > cm.list.len() + MAX_MESSAGES_PER_CHANNEL {
+                    cm.list.shrink_to_fit();
+                }
                 cm.has_more = true;
             }
         }
@@ -3058,6 +3064,9 @@ impl Store {
             let extra = (cm.list.len() - MAX_MESSAGES_PER_CHANNEL).min(older).min(kept);
             if extra > 0 {
                 cm.list.drain(..extra);
+                if cm.list.capacity() > MAX_MESSAGES_PER_CHANNEL * 2 {
+                    cm.list.shrink_to_fit();
+                }
                 cm.has_more = true;
             }
         }
