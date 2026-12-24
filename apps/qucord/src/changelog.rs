@@ -11,6 +11,12 @@ pub struct Release {
 
 pub const RELEASES: &[Release] = &[
     Release {
+        version: "1.0.7",
+        notes: r#"### Fixed
+- Fixed people in a voice call going silent for the rest of the call: unencrypted voice audio from someone in the call is now always played instead of being dropped a few seconds after joining.
+- Voice call diagnostics: when audio from someone in the call cannot be played, the log now records their speaker ID and the exact reason instead of dropping the packets silently, so any remaining voice problem can be traced from the log."#,
+    },
+    Release {
         version: "1.0.6",
         notes: r#"### Added
 - New **SilentDelete** plugin (from Vencord's SilentDelete by Aurick and appleflyer): right-click one of your own messages → **Silent Delete** (or the trash button on its hover bar). Qucord replaces the message with a short placeholder and then deletes the replacement along with the original, so message loggers keep only the placeholder. Its settings let you change the placeholder text, delays, notification suppression, original deletion, delete-on-empty-edit and accent colour.

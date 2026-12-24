@@ -715,6 +715,9 @@ const PENDING_AUDIO_TTL: Duration = Duration::from_millis(600);
 #[derive(Default)]
 struct PendingAudio {
     packets: std::collections::VecDeque<(Instant, u64, u32, u16, Vec<u8>, crate::crypto::DecryptFailure)>,
+    /// Qucord diagnostics: unknown SSRCs / expired sources already logged this call.
+    noticed_unknown: Vec<u32>,
+    expired_logged: Vec<(u32, &'static str)>,
 }
 impl PendingAudio {
     fn push(
@@ -743,6 +746,16 @@ impl PendingAudio {
     /// speaking or client-connect event names its speaker, within the same
     /// bounds as a packet waiting for its key.
     fn push_unknown(&mut self, now: Instant, ssrc: u32, sequence: u16, payload: &[u8]) {
+        if !payload.is_empty() && payload != davey::OPUS_SILENCE_PACKET
+            && self.noticed_unknown.len() < 32
+            && !self.noticed_unknown.contains(&ssrc)
+        {
+            self.noticed_unknown.push(ssrc);
+            log::info!(
+                "voice: media from SSRC {ssrc} arrived before its speaker was announced; holding it for up to {} ms",
+                PENDING_AUDIO_TTL.as_millis()
+            );
+        }
         self.push(now, 0, ssrc, sequence, payload, crate::crypto::DecryptFailure::NoKey);
     }
     fn expire(&mut self, now: Instant) {
@@ -750,8 +763,24 @@ impl PendingAudio {
             if now.saturating_duration_since(*at) <= PENDING_AUDIO_TTL {
                 break;
             }
-            if let Some((_, _, _, _, _, why)) = self.packets.pop_front() {
+            if let Some((_, user, ssrc, _, payload, why)) = self.packets.pop_front() {
                 crate::crypto::count_dropped(why);
+                // Qucord diagnostics: name the source and the payload once per call.
+                let key = (ssrc, why.label());
+                if self.expired_logged.len() < 64 && !self.expired_logged.contains(&key) {
+                    self.expired_logged.push(key);
+                    if user == 0 {
+                        log::warn!(
+                            "voice: dropped media from SSRC {ssrc} after {} ms: no speaker was ever announced for it ({} bytes, first bytes [{}])",
+                            PENDING_AUDIO_TTL.as_millis(), payload.len(), crate::mixer::hex_prefix(&payload)
+                        );
+                    } else {
+                        log::warn!(
+                            "voice: dropped media from user {user} (SSRC {ssrc}) after {} ms: {} ({} bytes, first bytes [{}])",
+                            PENDING_AUDIO_TTL.as_millis(), why.label(), payload.len(), crate::mixer::hex_prefix(&payload)
+                        );
+                    }
+                }
             }
         }
     }
@@ -791,10 +820,46 @@ impl PendingAudio {
                 IncomingAudio::Pending(next) => {
                     remaining.push_back((at, user, ssrc, sequence, payload, next));
                 }
-                IncomingAudio::Drop(next) => crate::crypto::count_dropped(next),
             }
         }
         self.packets = remaining;
+    }
+}
+
+/// Qucord diagnostics: datagrams refused before decryption used to return `None` without
+/// a trace. The health counters give the volume; the log names each SSRC and reason once.
+#[derive(Default)]
+struct AudioDiag {
+    logged: Vec<(u32, &'static str, u8)>,
+}
+impl AudioDiag {
+    fn rejected(&mut self, datagram: &[u8], error: crate::crypto::OpenError) {
+        use crate::crypto::OpenError;
+        crate::health::count(error.counter());
+        let ssrc = if datagram.len() >= 12 && datagram[0] >> 6 == 2 {
+            u32::from_be_bytes([datagram[8], datagram[9], datagram[10], datagram[11]])
+        } else {
+            0
+        };
+        // The payload type is part of the identity: a sender switching types logs again.
+        let detail = match error {
+            OpenError::PayloadType(pt) => pt,
+            _ => 0,
+        };
+        let key = (ssrc, error.label(), detail);
+        if self.logged.len() < 64 && !self.logged.contains(&key) {
+            self.logged.push(key);
+            match error {
+                OpenError::PayloadType(pt) => log::warn!(
+                    "voice: media from SSRC {ssrc} rejected before decrypt: {} {pt} ({} bytes)",
+                    error.label(), datagram.len()
+                ),
+                _ => log::warn!(
+                    "voice: media from SSRC {ssrc} rejected before decrypt: {} ({} bytes)",
+                    error.label(), datagram.len()
+                ),
+            }
+        }
     }
 }
 
@@ -805,6 +870,7 @@ impl PendingAudio {
 /// even before DAVE knows the user; decryption is tried whenever the mixer knows who is
 /// speaking (not only while `dave.ready`), and a packet that cannot be decrypted yet is
 /// queued for a short retry instead of being discarded.
+#[allow(clippy::too_many_arguments)]
 fn receive_audio(
     packet: &[u8],
     length: usize,
@@ -812,15 +878,30 @@ fn receive_audio(
     dave: &mut Dave,
     mixer: &mut crate::mixer::Mixer,
     pending: &mut PendingAudio,
+    diag: &mut AudioDiag,
     now: Instant,
     deafened: bool,
     // Qucord: arrivals are noted for the sender's bandwidth estimate while cameras are watched.
     arrivals: Option<&mut crate::transport_feedback::TransportFeedback>,
 ) -> Option<crate::crypto::Rtp> {
+    let datagram = &packet[..length.min(packet.len())];
     if length > MAX_PACKET {
+        diag.rejected(datagram, crate::crypto::OpenError::Length);
         return None;
     }
-    let rtp = crypto.open(&packet[..length])?;
+    // RTCP (sender/receiver reports, feedback) shares the socket with media. Its second
+    // byte is the packet type, 192-223; no media payload type accepted here can land in
+    // that range (the marker bit turns 96/101/102/120 into 224/229/230/248).
+    if datagram.len() >= 12 && datagram[0] >> 6 == 2 && (192..=223).contains(&datagram[1]) {
+        return None;
+    }
+    let rtp = match crypto.open_checked(datagram) {
+        Ok(rtp) => rtp,
+        Err(error) => {
+            diag.rejected(datagram, error);
+            return None;
+        }
+    };
     if let (Some(arrivals), Some(sequence)) = (arrivals, rtp.transport_sequence) {
         arrivals.receive(sequence, now.into_std());
     }
@@ -853,7 +934,6 @@ fn receive_audio(
         crate::crypto::IncomingAudio::Pending(why) => {
             pending.push(now, user, rtp.ssrc, rtp.sequence, &rtp.payload, why);
         }
-        crate::crypto::IncomingAudio::Drop(why) => crate::crypto::count_dropped(why),
     }
     None
 }
@@ -915,6 +995,7 @@ pub(crate) async fn run(
     let mut rtx_sequence = u16::from_be_bytes([video_random[2], video_random[3]]);
     let mut mixer = crate::mixer::Mixer::default();
     let mut pending = PendingAudio::default();
+    let mut audio_diag = AudioDiag::default();
     let tls = tls_connector()?;
     emit(Status::Connecting);
     let mut ws = connect(
@@ -1125,7 +1206,7 @@ pub(crate) async fn run(
                             continue;
                         }
                         let arrivals = receivers.has_sources().then_some(&mut transport_feedback);
-                        if let Some(rtp) = receive_audio(&packet, length, crypto, &mut dave, &mut mixer, &mut pending, now, deafened, arrivals) {
+                        if let Some(rtp) = receive_audio(&packet, length, crypto, &mut dave, &mut mixer, &mut pending, &mut audio_diag, now, deafened, arrivals) {
                             receive_camera(rtp, &mut receivers, &mut dave, &mut decoders, &mut receive_reports);
                         }
                     }
@@ -1469,7 +1550,7 @@ pub(crate) async fn run(
                 let deafened = controls.borrow().deafened;
                 let arrivals = receivers.has_sources().then_some(&mut transport_feedback);
                 let now = Instant::now();
-                if let Some(rtp) = receive_audio(&packet, length, crypto, &mut dave, &mut mixer, &mut pending, now, deafened, arrivals) {
+                if let Some(rtp) = receive_audio(&packet, length, crypto, &mut dave, &mut mixer, &mut pending, &mut audio_diag, now, deafened, arrivals) {
                     receive_camera(rtp, &mut receivers, &mut dave, &mut decoders, &mut receive_reports);
                 }
             }

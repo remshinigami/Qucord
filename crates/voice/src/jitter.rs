@@ -119,7 +119,13 @@ impl Jitter {
                 self.missing = 0;
                 if self.packets.len() < SLOTS {
                     self.packets.push((sequence, opus));
+                } else {
+                    crate::health::count(&crate::health::JITTER_STALE);
                 }
+            } else {
+                // Qucord: a packet whose turn was already given up used to be dropped in
+                // silence; count it so a sender arriving permanently "behind" is visible.
+                crate::health::count(&crate::health::JITTER_STALE);
             }
             return;
         }
@@ -134,6 +140,8 @@ impl Jitter {
         }
         if self.packets.len() < SLOTS && !self.packets.iter().any(|(id, _)| *id == sequence) {
             self.packets.push((sequence, opus));
+        } else {
+            crate::health::count(&crate::health::JITTER_FULL);
         }
     }
     /// The packet due next, if it is already here.

@@ -17,7 +17,7 @@ use openmls::prelude::{
     SenderExtensionIndex,
     tls_codec::{DeserializeBytes, VLBytes},
 };
-use std::{num::NonZeroU16, sync::Arc, time::{Duration, Instant}};
+use std::{num::NonZeroU16, sync::Arc};
 use zeroize::Zeroize;
 
 /// The transport mode Serein selects; Discord lists it in every voice Ready.
@@ -69,6 +69,48 @@ pub(crate) struct Rtp {
     /// quarter turns clockwise to show the picture upright.
     pub rotation: Option<u8>,
     pub payload: Vec<u8>,
+}
+/// Why a datagram was refused before decryption (`Encryption::open_checked`).
+/// Qucord: kept apart from `Option` so a sender whose media never plays leaves a named
+/// trace in the log and in the health counters instead of vanishing silently.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OpenError {
+    /// Shorter than 32 bytes or longer than `MAX_PACKET`.
+    Length,
+    /// Not RTP version 2.
+    Version,
+    /// Not an Opus, video, retransmission or probe payload type; the 7-bit type.
+    PayloadType(u8),
+    /// The CSRC and extension preamble do not fit in the packet.
+    Header,
+    /// The transport authentication tag did not verify.
+    Auth,
+    /// The header extension is longer than the decrypted body.
+    Extension,
+    /// The padding byte is zero or longer than the decrypted body.
+    Padding,
+}
+impl OpenError {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Length => "bad packet length",
+            Self::Version => "not RTP version 2",
+            Self::PayloadType(_) => "unexpected payload type",
+            Self::Header => "truncated RTP header",
+            Self::Auth => "transport decryption failed",
+            Self::Extension => "malformed header extension",
+            Self::Padding => "malformed padding",
+        }
+    }
+    pub fn counter(self) -> &'static std::sync::atomic::AtomicU32 {
+        use crate::health;
+        match self {
+            Self::Length | Self::Version | Self::Header => &health::REJECT_FORMAT,
+            Self::PayloadType(_) => &health::REJECT_TYPE,
+            Self::Auth => &health::REJECT_AUTH,
+            Self::Extension | Self::Padding => &health::REJECT_EXT,
+        }
+    }
 }
 /// Feedback for Qucord's video SSRC, returned only after the whole compound packet validates.
 #[derive(Default)]
@@ -287,21 +329,28 @@ impl Encryption {
     /// The RTP header, CSRCs and the extension preamble are authenticated in clear; the
     /// extension body is encrypted with the payload and stripped here.
     pub fn open(&self, packet: &[u8]) -> Option<Rtp> {
-        if packet.len() < 32
-            || packet.len() > MAX_PACKET
-            || packet[0] >> 6 != 2
-            || !matches!(
-                packet[1] & 0x7f,
-                PROBE_PAYLOAD_TYPE | OPUS_PAYLOAD_TYPE | H264_PAYLOAD_TYPE | RTX_PAYLOAD_TYPE
-            )
-        {
-            return None;
+        self.open_checked(packet).ok()
+    }
+    /// `open`, naming why a packet was refused (Qucord diagnostics).
+    pub(crate) fn open_checked(&self, packet: &[u8]) -> Result<Rtp, OpenError> {
+        if packet.len() < 32 || packet.len() > MAX_PACKET {
+            return Err(OpenError::Length);
+        }
+        if packet[0] >> 6 != 2 {
+            return Err(OpenError::Version);
+        }
+        let payload_type = packet[1] & 0x7f;
+        if !matches!(
+            payload_type,
+            PROBE_PAYLOAD_TYPE | OPUS_PAYLOAD_TYPE | H264_PAYLOAD_TYPE | RTX_PAYLOAD_TYPE
+        ) {
+            return Err(OpenError::PayloadType(payload_type));
         }
         let csrc_end = 12 + usize::from(packet[0] & 15) * 4;
         let extended = packet[0] & 0x10 != 0;
         let header_len = csrc_end + if extended { 4 } else { 0 };
         if header_len + 20 > packet.len() {
-            return None;
+            return Err(OpenError::Header);
         }
         let mut nonce = [0; 24];
         nonce[..4].copy_from_slice(&packet[packet.len() - 4..]);
@@ -314,15 +363,16 @@ impl Encryption {
                     aad: &packet[..header_len],
                 },
             )
-            .ok()?;
+            .map_err(|_| OpenError::Auth)?;
         let mut transport_sequence = None;
         let mut rotation = None;
         if extended {
-            let extension_len = usize::from(u16::from_be_bytes(
-                packet[csrc_end + 2..csrc_end + 4].try_into().ok()?,
-            )) * 4;
+            let extension_len = usize::from(u16::from_be_bytes([
+                packet[csrc_end + 2],
+                packet[csrc_end + 3],
+            ])) * 4;
             if extension_len > frame.len() {
-                return None;
+                return Err(OpenError::Extension);
             }
             if packet[csrc_end..csrc_end + 2] == [0xbe, 0xde] {
                 transport_sequence = Self::transport_sequence(&frame[..extension_len]);
@@ -331,18 +381,18 @@ impl Encryption {
             frame.drain(..extension_len);
         }
         if packet[0] & 0x20 != 0 {
-            let padding = usize::from(*frame.last()?);
+            let padding = frame.last().map_or(0, |last| usize::from(*last));
             if padding == 0 || padding > frame.len() {
-                return None;
+                return Err(OpenError::Padding);
             }
             frame.truncate(frame.len() - padding);
         }
-        Some(Rtp {
-            ssrc: u32::from_be_bytes(packet[8..12].try_into().ok()?),
-            sequence: u16::from_be_bytes(packet[2..4].try_into().ok()?),
-            timestamp: u32::from_be_bytes(packet[4..8].try_into().ok()?),
+        Ok(Rtp {
+            ssrc: u32::from_be_bytes([packet[8], packet[9], packet[10], packet[11]]),
+            sequence: u16::from_be_bytes([packet[2], packet[3]]),
+            timestamp: u32::from_be_bytes([packet[4], packet[5], packet[6], packet[7]]),
             marker: packet[1] & 0x80 != 0,
-            payload_type: packet[1] & 0x7f,
+            payload_type,
             transport_sequence,
             rotation,
             payload: frame,
@@ -392,31 +442,32 @@ pub(crate) fn rtp_header(sequence: u16, timestamp: u32, ssrc: u32) -> [u8; 12] {
     header
 }
 
-/// How long unencrypted media is still accepted from members of the DAVE group
-/// after the call becomes secured (libdave's default transition expiry, 10 s).
-const PLAINTEXT_GRACE: Duration = Duration::from_secs(10);
-
 /// What became of one remote media packet.
 pub(crate) enum IncomingAudio {
     /// Decrypted DAVE frame.
     Decrypted(Vec<u8>),
-    /// Unencrypted media passed through (a peer outside the DAVE group, a call
-    /// that is not secured yet, or the grace window after it was secured).
+    /// Unencrypted media played through as-is (a peer outside the DAVE group, a call not
+    /// secured yet, or a client that sends some frames in the clear).
     Plaintext(Vec<u8>),
     /// Encrypted with a key this device does not have yet: worth a short retry.
     Pending(DecryptFailure),
-    /// Cannot be decrypted and will not become decryptable.
-    Drop(DecryptFailure),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DecryptFailure {
     /// The sender has no decryptor here: not in the DAVE group.
     NoKey,
-    /// A member sent unencrypted media after the passthrough window closed.
-    Plaintext,
     /// Encrypted frame this device has no valid key ratchet for.
     BadKey,
+}
+
+impl DecryptFailure {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::NoKey => "no decryptor for this sender",
+            Self::BadKey => "no matching DAVE key",
+        }
+    }
 }
 
 /// Record a packet that could not be decrypted and left the retry queue.
@@ -424,7 +475,6 @@ pub(crate) fn count_dropped(why: DecryptFailure) {
     let counter = match why {
         DecryptFailure::NoKey => &crate::health::DROPPED_NO_KEY,
         DecryptFailure::BadKey => &crate::health::DROPPED_BAD_KEY,
-        DecryptFailure::Plaintext => &crate::health::DROPPED_PLAINTEXT,
     };
     crate::health::count(counter);
 }
@@ -489,11 +539,8 @@ pub(crate) struct Dave {
     epochs: u16,
     identity: Arc<Identity>,
     pending_commit: Option<Vec<u8>>,
-    /// Until when plaintext from members of an established group is still accepted.
-    plaintext_until: Option<Instant>,
-    /// Users already logged for passing through unencrypted media / being dropped.
+    /// Users already logged for passing through unencrypted media.
     noticed_plaintext: Vec<u64>,
-    noticed_dropped: Vec<u64>,
 }
 impl Dave {
     /// `peer` restricts a one-to-one DM to exactly two members; `None` follows the
@@ -524,15 +571,16 @@ impl Dave {
             epochs: 0,
             identity,
             pending_commit: None,
-            plaintext_until: None,
             noticed_plaintext: Vec::new(),
-            noticed_dropped: Vec::new(),
         })
     }
     /// Decrypt one remote Opus packet for the audio mixer. Unencrypted frames are
-    /// passed through while the call is not secured, from senders the MLS group does
-    /// not contain (they never got keys), and for the short transition window after
-    /// the group becomes ready; DAVE frames that arrive before their key stay pending.
+    /// ALWAYS passed through (Qucord 1.0.7): from senders the MLS group does not contain
+    /// (they never got keys), while the call is not secured, and from clients that send
+    /// some frames in the clear even inside a secured group. libdave stops passing them
+    /// through 10 s after the group is ready; a chat client must keep playing them, or
+    /// those people go silent for the rest of the call. DAVE frames that arrive before
+    /// their key stay pending.
     pub fn decrypt_audio(&mut self, user: u64, payload: &[u8]) -> IncomingAudio {
         self.decrypt_media(user, davey::MediaType::AUDIO, payload)
     }
@@ -540,38 +588,25 @@ impl Dave {
         match self.session.decrypt(user, media, payload) {
             Ok(clear) => IncomingAudio::Decrypted(clear),
             Err(err) => {
-                let plaintext = !dave_frame(payload);
-                if plaintext {
-                    let outside_group = matches!(err, davey::errors::DecryptError::NoDecryptorForUser);
-                    let grace = self.plaintext_until.is_some_and(|until| Instant::now() < until);
-                    if !self.ready || outside_group || grace {
-                        if self.noticed_plaintext.len() < 256 && !self.noticed_plaintext.contains(&user) {
-                            self.noticed_plaintext.push(user);
-                            let why = if outside_group {
-                                "outside the DAVE group"
-                            } else if !self.ready {
-                                "call not yet secured"
-                            } else {
-                                "plaintext grace window"
-                            };
-                            log::info!("voice: user {user} is sending unencrypted media ({why}); playing it through");
-                        }
-                        return IncomingAudio::Plaintext(payload.to_vec());
+                if !dave_frame(payload) {
+                    if self.noticed_plaintext.len() < 256 && !self.noticed_plaintext.contains(&user) {
+                        self.noticed_plaintext.push(user);
+                        let why = if matches!(err, davey::errors::DecryptError::NoDecryptorForUser) {
+                            "outside the DAVE group"
+                        } else if !self.ready {
+                            "call not yet secured"
+                        } else {
+                            "unencrypted despite the secured DAVE group"
+                        };
+                        log::info!("voice: user {user} is sending unencrypted media ({why}); playing it through");
                     }
-                    self.note_dropped(user, DecryptFailure::Plaintext);
-                    return IncomingAudio::Drop(DecryptFailure::Plaintext);
+                    return IncomingAudio::Plaintext(payload.to_vec());
                 }
                 match err {
                     davey::errors::DecryptError::NoDecryptorForUser => IncomingAudio::Pending(DecryptFailure::NoKey),
                     davey::errors::DecryptError::DecryptionFailed(_) => IncomingAudio::Pending(DecryptFailure::BadKey),
                 }
             }
-        }
-    }
-    pub fn note_dropped(&mut self, user: u64, why: DecryptFailure) {
-        if self.noticed_dropped.len() < 256 && !self.noticed_dropped.contains(&user) {
-            self.noticed_dropped.push(user);
-            log::warn!("voice: dropping media from user {user}: {why:?}");
         }
     }
     pub fn contains(&self, user: u64) -> bool {
@@ -891,9 +926,6 @@ impl Dave {
         }
         self.validate_group()?;
         self.pending = None;
-        if !self.ready {
-            self.plaintext_until = Some(Instant::now() + PLAINTEXT_GRACE);
-        }
         self.ready = true;
         Ok(())
     }
@@ -1347,7 +1379,7 @@ mod tests {
         (alice, bob)
     }
     #[test]
-    fn decrypt_audio_plays_plaintext_from_senders_without_keys_and_in_grace() {
+    fn decrypt_audio_always_plays_plaintext_and_holds_encrypted_frames_for_their_key() {
         // Before the call is secured, plaintext from anyone plays through.
         let mut fresh = Dave::new(2, None, 3).unwrap();
         assert!(matches!(
@@ -1376,18 +1408,15 @@ mod tests {
             IncomingAudio::Plaintext(p) if p == b"plaintext opus"
         ));
 
-        // Right after securing, a member's stray plaintext frame is still inside the
-        // grace window and plays through (libdave's 10 s transition).
-        assert!(matches!(
-            bob.decrypt_audio(1, b"plaintext opus"),
-            IncomingAudio::Plaintext(_)
-        ));
-        // Past the window it is dropped, and the drop is counted.
-        bob.plaintext_until = Some(Instant::now() - Duration::from_millis(1));
-        assert!(matches!(
-            bob.decrypt_audio(1, b"plaintext opus"),
-            IncomingAudio::Drop(DecryptFailure::Plaintext)
-        ));
+        // A group member's plaintext frame always plays through: right after securing and
+        // however long after it (1.0.6 dropped these once libdave's 10 s grace window had
+        // passed, which silenced that sender for the rest of the call).
+        for _ in 0..3 {
+            assert!(matches!(
+                bob.decrypt_audio(1, b"plaintext opus"),
+                IncomingAudio::Plaintext(p) if p == b"plaintext opus"
+            ));
+        }
         // A tampered encrypted frame stays pending as a bad-key failure.
         let mut forged = encrypted.to_vec();
         forged[0] ^= 0x40;

@@ -36,13 +36,23 @@ counters! {
     FEC_REBUILT: "lost packets decoded with FEC",
     // Packets that arrived before their DAVE key and were decrypted once it came.
     RETRIED: "packets decrypted after buffering",
-    // Media that arrived unencrypted (sender outside the DAVE group, or before the
-    // call was secured) and was played through instead of rejected.
+    // Media that arrived unencrypted (sender outside the DAVE group, before the call
+    // was secured, or sent in the clear inside a secured group) and was played through.
     PLAINTEXT: "unencrypted media played through",
     // Media that stayed undecryptable past the retry window and was dropped.
-    DROPPED_NO_KEY: "media dropped (sender outside DAVE group)",
+    DROPPED_NO_KEY: "media dropped (sender not announced or outside DAVE group)",
     DROPPED_BAD_KEY: "media dropped (no matching DAVE key)",
-    DROPPED_PLAINTEXT: "media dropped (unencrypted after grace window)",
+    // Qucord diagnostics: every silent refusal names itself here and once in the log.
+    // Datagrams from the voice server refused before DAVE (transport layer).
+    REJECT_FORMAT: "media rejected before decrypt (bad RTP framing)",
+    REJECT_TYPE: "media rejected before decrypt (unexpected payload type)",
+    REJECT_AUTH: "media rejected before decrypt (transport decrypt failed)",
+    REJECT_EXT: "media rejected before decrypt (bad extension or padding)",
+    // Decrypted media that never played.
+    PACKETS_OVERSIZE: "media dropped (over Opus packet size)",
+    DECODE_FAILED: "media failed Opus decode",
+    JITTER_STALE: "packets dropped (behind playout)",
+    JITTER_FULL: "packets dropped (reorder window full or duplicate)",
     // Scheduling: the 20 ms media tick woke late and caught up, or stalled outright.
     LATE_TICKS: "late ticks",
     CATCH_UP_TICKS: "catch-up ticks",

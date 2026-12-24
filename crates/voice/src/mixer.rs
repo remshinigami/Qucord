@@ -17,10 +17,26 @@ struct Speaker {
     offset: usize,
     length: usize,
     activity: u8,
+    /// Qucord diagnostics: an Opus decode failure / oversize packet was already logged
+    /// for this binding; further ones are only counted.
+    decode_failed: bool,
+    oversize_logged: bool,
 }
 #[derive(Default)]
 pub(crate) struct Mixer {
     speakers: Vec<Speaker>,
+}
+/// First bytes of a media payload, for the log (never the whole packet).
+pub(crate) fn hex_prefix(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    for (index, byte) in bytes.iter().take(12).enumerate() {
+        if index != 0 {
+            out.push(' ');
+        }
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
 }
 impl Mixer {
     /// Bind `ssrc` to `user`. Qucord: announcing a speaker can never fail the call.
@@ -37,6 +53,19 @@ impl Mixer {
             .any(|s| s.user == user && s.ssrc == ssrc)
         {
             return false;
+        }
+        // Qucord diagnostics: an SSRC stolen from another speaker, or a speaker moved to a
+        // new SSRC, explains why audio addressed to the old binding would never be heard.
+        let previous_user = self.speakers.iter().find(|s| s.ssrc == ssrc).map(|s| s.user);
+        let previous_ssrc = self.speakers.iter().find(|s| s.user == user).map(|s| s.ssrc);
+        match (previous_user, previous_ssrc) {
+            (Some(other), _) if other != user => {
+                log::info!("voice: SSRC {ssrc} rebound from user {other} to user {user}");
+            }
+            (_, Some(old)) => {
+                log::info!("voice: speaker user {user} moved to SSRC {ssrc} (was {old})");
+            }
+            _ => log::info!("voice: speaker user {user} announced on SSRC {ssrc}"),
         }
         self.speakers.retain(|s| s.user != user && s.ssrc != ssrc);
         if self.speakers.len() >= MAX_PARTICIPANTS - 1
@@ -60,11 +89,17 @@ impl Mixer {
             offset: 0,
             length: 0,
             activity: 0,
+            decode_failed: false,
+            oversize_logged: false,
         });
         true
     }
     pub fn remove(&mut self, user: u64) {
+        let before = self.speakers.len();
         self.speakers.retain(|s| s.user != user);
+        if self.speakers.len() != before {
+            log::info!("voice: speaker user {user} removed from the mixer");
+        }
     }
     pub fn user(&self, ssrc: u32) -> Option<u64> {
         self.speakers
@@ -74,6 +109,19 @@ impl Mixer {
     }
     pub fn push(&mut self, ssrc: u32, sequence: u16, opus: Vec<u8>) {
         if let Some(speaker) = self.speakers.iter_mut().find(|s| s.ssrc == ssrc) {
+            // An Opus packet cannot exceed 1275 bytes; anything larger used to be dropped
+            // inside the reorder window without a trace.
+            if opus.len() > 1275 {
+                crate::health::count(&crate::health::PACKETS_OVERSIZE);
+                if !speaker.oversize_logged {
+                    speaker.oversize_logged = true;
+                    log::warn!(
+                        "voice: media for user {} (SSRC {}) is {} bytes, over the 1275-byte Opus limit; dropped [{}]",
+                        speaker.user, speaker.ssrc, opus.len(), hex_prefix(&opus)
+                    );
+                }
+                return;
+            }
             speaker.jitter.push(sequence, opus);
         }
     }
@@ -158,10 +206,26 @@ impl Mixer {
                     if rebuilt.is_some() {
                         crate::health::count(&crate::health::FEC_REBUILT);
                     }
-                    let Some(length) = rebuilt.or_else(|| {
-                        speaker.decoder.decode_float(&opus, &mut speaker.pcm[..limit], false).ok()
-                    }) else {
-                        continue;
+                    let length = if let Some(rebuilt) = rebuilt {
+                        rebuilt
+                    } else {
+                        match speaker.decoder.decode_float(&opus, &mut speaker.pcm[..limit], false) {
+                            Ok(length) => length,
+                            Err(error) => {
+                                // Qucord: this used to `continue` in silence, so a speaker
+                                // whose media would not decode never lit up, made no sound
+                                // and left no trace anywhere. Count it and name them once.
+                                crate::health::count(&crate::health::DECODE_FAILED);
+                                if !speaker.decode_failed {
+                                    speaker.decode_failed = true;
+                                    log::warn!(
+                                        "voice: Opus decode failed for user {} (SSRC {}): {} bytes [{}], {error:?}; further failures are counted in the health line",
+                                        speaker.user, speaker.ssrc, opus.len(), hex_prefix(&opus)
+                                    );
+                                }
+                                continue;
+                            }
+                        }
                     };
                     speaker.offset = 0;
                     speaker.length = length;
