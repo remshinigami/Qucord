@@ -527,8 +527,8 @@ fn draw_items(items: &[Value], t: f64, tf: Transform, opacity: f32, px: &mut Pix
     // geometry only).
     for (j, g) in groups.iter().enumerate() {
         if let Some(gi) = g {
-            let sub = items[*gi]["it"].as_array().cloned().unwrap_or_default();
-            collected[j] = Some(group_geometry(&sub, t, tf, trim_here));
+            let sub = items[*gi]["it"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+            collected[j] = Some(group_geometry(sub, t, tf, trim_here));
         }
     }
     for idx in (0..items.len()).rev() {
@@ -538,8 +538,8 @@ fn draw_items(items: &[Value], t: f64, tf: Transform, opacity: f32, px: &mut Pix
         }
         match item["ty"].as_str().unwrap_or("") {
             "gr" => {
-                let sub = item["it"].as_array().cloned().unwrap_or_default();
-                draw_items(&sub, t, tf, opacity, px, mask, trim_here);
+                let sub = item["it"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+                draw_items(sub, t, tf, opacity, px, mask, trim_here);
             }
             "fl" | "st" | "gf" | "gs" => {
                 let geom = geometry_before(idx, &per_item, &collected);
@@ -568,7 +568,12 @@ fn draw_items(items: &[Value], t: f64, tf: Transform, opacity: f32, px: &mut Pix
                         }
                     }
                     if let Some(p) = pb.finish() {
-                        px.fill_path(&p, &paint, rule, Transform::identity(), mask);
+                        // Lines and empty paths have no area to fill (tiny-skia
+                        // drops them anyway, with a warning per path per frame).
+                        let b = p.bounds();
+                        if b.width() > 0.0 && b.height() > 0.0 {
+                            px.fill_path(&p, &paint, rule, Transform::identity(), mask);
+                        }
                     }
                 } else {
                     let w = scalar(&item["w"], t, 1.0);
@@ -691,8 +696,11 @@ fn masks(l: &Value, t: f64, tf: Transform, w: u32, h: u32) -> Option<Mask> {
         }
         if let Some((c, pts)) = shape(&m["pt"], t) {
             if let Some(p) = Geom::Bezier(c, pts).path(tf) {
-                mask.fill_path(&p, FillRule::Winding, true, Transform::identity());
-                any = true;
+                let b = p.bounds();
+                if b.width() > 0.0 && b.height() > 0.0 {
+                    mask.fill_path(&p, FillRule::Winding, true, Transform::identity());
+                    any = true;
+                }
             }
         }
     }

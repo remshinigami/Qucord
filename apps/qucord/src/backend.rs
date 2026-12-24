@@ -468,12 +468,14 @@ impl Emitter {
         self.ctx.get()
     }
 
-    /// Asks the window for a frame (for callbacks off the async threads).
-    pub fn waker(&self) -> impl Fn() + Clone + Send + Sync + 'static {
+    /// Asks the window for a frame for video pictures (cameras, streams):
+    /// behind another window only a slow frame is asked for (see
+    /// [`crate::ui::video_wake`]).
+    pub fn video_waker(&self) -> impl Fn() + Clone + Send + Sync + 'static {
         let ctx = self.ctx.clone();
         move || {
             if let Some(ctx) = ctx.get() {
-                ctx.request_repaint();
+                crate::ui::video_wake(ctx);
             }
         }
     }
@@ -1441,7 +1443,7 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                 }
                 // Other people's cameras: the app reads their pictures from here.
                 let feeds = handle.camera_feeds();
-                feeds.set_wake(em.waker());
+                feeds.set_wake(em.video_waker());
                 em.emit(Event::CameraFeeds(feeds));
                 call = Some(handle);
             }
@@ -1672,7 +1674,7 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                         Ok(None)
                     }
                     Some(device) => {
-                        let wake = em.waker();
+                        let wake = em.video_waker();
                         // Opening a camera takes up to a second: off the async threads. A camera
                         // another preview just let go of can need a moment, hence the retries.
                         let opened = tokio::task::spawn_blocking(move || {
@@ -1952,7 +1954,7 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                 }
             }
             Command::GoLiveConnect { gen, cfg, source, quality, audio } => {
-                let (em2, wake) = (em.clone(), em.waker());
+                let (em2, wake) = (em.clone(), em.video_waker());
                 match &call {
                     Some(c) => {
                         let h = c.start_stream(cfg, source, quality, audio, tokio::runtime::Handle::current(), wake, move |e| em2.emit(Event::Stream(gen, e)));
@@ -1962,7 +1964,7 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                 }
             }
             Command::WatchConnect { gen, cfg } => {
-                let (em2, wake) = (em.clone(), em.waker());
+                let (em2, wake) = (em.clone(), em.video_waker());
                 match &call {
                     Some(c) => {
                         let h = c.watch_stream(cfg, tokio::runtime::Handle::current(), wake, move |e| em2.emit(Event::Stream(gen, e)));

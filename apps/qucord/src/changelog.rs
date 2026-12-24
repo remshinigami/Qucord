@@ -11,6 +11,15 @@ pub struct Release {
 
 pub const RELEASES: &[Release] = &[
     Release {
+        version: "1.0.5",
+        notes: r#"### Changed
+- Much lower CPU use while a call shows video (cameras, streams, Go Live): when Qucord is behind another window, video frames are only converted, uploaded and redrawn a couple of times a second instead of every frame; full-rate video comes back as soon as Qucord is in front.
+- Animated stickers and other Lottie pictures no longer re-parse and copy their animation data on every frame, so they play with less CPU and fewer allocations.
+
+### Fixed
+- Fixed the log filling up with renderer warnings from animated stickers made of lines or empty shapes, which also slowed their playback."#,
+    },
+    Release {
         version: "1.0.4",
         notes: r#"### Fixed
 - Fixed signing in taking a very long time or failing outright: each sign-in attempt is now time-limited and retried once on a network hiccup, preparing the connection no longer blocks a sign-in already in flight, and a verification widget that never answers is closed after a short wait so you can try again.

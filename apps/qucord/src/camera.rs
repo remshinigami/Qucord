@@ -202,7 +202,7 @@ impl Qucord {
             let opened = device
                 .or_else(|| voice::cameras().into_iter().next().map(|c| c.id))
                 .ok_or_else(|| crate::i18n::tr("No camera is connected").to_string())
-                .and_then(|id| voice::Camera::open(&id, move || wake.request_repaint()));
+                .and_then(|id| voice::Camera::open(&id, move || crate::ui::video_wake(&wake)));
             let _ = tx.send(opened);
             ctx.request_repaint();
         });

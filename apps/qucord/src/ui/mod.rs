@@ -994,6 +994,20 @@ pub fn animating() -> bool {
     ANIMATE.load(std::sync::atomic::Ordering::Relaxed) && !REDUCED_MOTION.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Wake the window for something that makes pictures many times a second
+/// (cameras, watched streams, Go Live). Only the window in front is being
+/// looked at: behind another window its frames aren't converted, uploaded
+/// or painted every 33 ms, only a slow one every half second (the decoder
+/// keeps going, and the full rate comes back the moment Qucord is in front).
+pub fn video_wake(ctx: &egui::Context) {
+    let foreground = ctx.input(|i| i.focused && i.viewport().minimized != Some(true));
+    if foreground {
+        ctx.request_repaint();
+    } else {
+        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+    }
+}
+
 /// Settings → Accessibility → Reduced motion: nothing animates.
 pub static REDUCED_MOTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Settings → Process Viewer → High Performance Mode: extras that cost

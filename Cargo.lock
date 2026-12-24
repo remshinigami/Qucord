@@ -1715,7 +1715,7 @@ dependencies = [
 
 [[package]]
 name = "discord"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4356,7 +4356,7 @@ dependencies = [
 
 [[package]]
 name = "nowplaying"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "base64 0.22.1",
  "log",
@@ -4370,7 +4370,7 @@ dependencies = [
 
 [[package]]
 name = "nowplaying-mac-helper"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "base64 0.22.1",
  "block2 0.6.2",
@@ -5574,7 +5574,7 @@ checksum = "ea015e6c901a4b227b5ac92585b059d1720fe90df351638af4557da4823a5aca"
 
 [[package]]
 name = "qucord"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "ab_glyph",
  "arboard",
@@ -5647,7 +5647,7 @@ dependencies = [
 
 [[package]]
 name = "qucord-core"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "chrono",
  "discord",
@@ -5665,7 +5665,7 @@ dependencies = [
 
 [[package]]
 name = "qucord-setup"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "ed25519-dalek",
  "embed-resource",
