@@ -47,6 +47,15 @@ pub fn paint(ui: &Ui, rest: Rect, scale: f32) {
     ui.painter().image(tex.id(), r, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
 }
 
+/// Paint the same logo centred on `center`, `size` points square (the login
+/// card shows it larger than the server list's slot).
+pub(crate) fn paint_logo(ui: &Ui, center: egui::Pos2, size: f32) {
+    let px = (size * ui.ctx().pixels_per_point()).round().max(1.0) as u32;
+    let Some(tex) = logo(ui.ctx(), px) else { return };
+    let r = ui.painter().round_rect_to_pixels(Rect::from_center_size(center, egui::vec2(size, size)));
+    ui.painter().image(tex.id(), r, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

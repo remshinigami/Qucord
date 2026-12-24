@@ -69,9 +69,14 @@ pub enum GatewayCommand {
     /// `SelfPresenceStore.getLocalPresence()`): `{status, since, activities,
     /// afk}`. IDENTIFY carries it; a live session sends it when it changed.
     Presence(Value),
+    /// Reconnect without capabilities for the classic READY (its voice states
+    /// and presences arrive inside READY itself), used when the compact
+    /// READY's READY_SUPPLEMENTAL never came.
+    ForceClassic,
     Shutdown,
 }
 
+#[derive(Debug)]
 enum SessionEnd {
     Reconnect(String),
     AuthFailed,
@@ -328,6 +333,12 @@ where
                     Some(GatewayCommand::Send(v)) => state.queue(v),
                     Some(GatewayCommand::Presence(p)) => {
                         state.presence.update(p, false, Instant::now());
+                    }
+                    Some(GatewayCommand::ForceClassic) => {
+                        state.classic = true;
+                        state.session_id = None;
+                        state.seq = None;
+                        state.resume_url = None;
                     }
                     Some(GatewayCommand::Shutdown) | None => return,
                 },
@@ -769,6 +780,12 @@ where
             GatewayCommand::Presence(p) => {
                 st.presence.update(p, false, Instant::now());
             }
+            GatewayCommand::ForceClassic => {
+                st.classic = true;
+                st.session_id = None;
+                st.seq = None;
+                st.resume_url = None;
+            }
             GatewayCommand::Shutdown => return SessionEnd::Shutdown,
         }
     }
@@ -985,6 +1002,14 @@ where
                         let _ = tx.send(WsMessage::text(text)).await;
                     }
                 }
+                Some(GatewayCommand::ForceClassic) => {
+                    st.classic = true;
+                    st.session_id = None;
+                    st.seq = None;
+                    st.resume_url = None;
+                    let _ = tx.send(WsMessage::Close(None)).await;
+                    return SessionEnd::Reconnect("classic READY requested".into());
+                }
                 Some(GatewayCommand::Shutdown) | None => {
                     let _ = tx.send(WsMessage::Close(None)).await;
                     return SessionEnd::Shutdown;
@@ -1132,6 +1157,63 @@ mod tests {
         server.await.unwrap();
         assert!(matches!(end, SessionEnd::Reconnect(_)));
         assert_eq!((st.session_id.as_deref(), st.seq, st.backoff), (Some("s1"), Some(1), 1));
+    }
+
+    /// Asked for the classic READY mid-session (a compact READY's
+    /// READY_SUPPLEMENTAL never came): the session ends without resuming, and
+    /// the next IDENTIFY asks for no capabilities, so its READY carries each
+    /// server's voice states directly.
+    #[tokio::test]
+    async fn force_classic_reconnects_for_the_classic_ready() {
+        use futures_util::{SinkExt, StreamExt};
+        use tokio_tungstenite::tungstenite::Message;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let (cmd_tx, mut cmds) = tokio::sync::mpsc::unbounded_channel();
+        let server_tx = cmd_tx.clone();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let first: Value = serde_json::from_str(ws.next().await.unwrap().unwrap().into_text().unwrap().as_str()).unwrap();
+            ws.send(Message::text(r#"{"op":10,"d":{"heartbeat_interval":41250}}"#)).await.unwrap();
+            ws.send(Message::text(
+                r#"{"op":0,"t":"READY","s":1,"d":{"users":[],"guilds":[],"merged_members":[],"session_id":"s1","resume_gateway_url":"wss://gateway.discord.gg"}}"#,
+            ))
+            .await
+            .unwrap();
+            server_tx.send(GatewayCommand::ForceClassic).unwrap();
+            // The client closes its side for the fresh session.
+            while let Ok(Some(Ok(m))) = tokio::time::timeout(Duration::from_secs(5), ws.next()).await {
+                if matches!(m, Message::Close(_)) {
+                    break;
+                }
+            }
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+            let second: Value = serde_json::from_str(ws.next().await.unwrap().unwrap().into_text().unwrap().as_str()).unwrap();
+            ws.send(Message::text(r#"{"op":10,"d":{"heartbeat_interval":41250}}"#)).await.unwrap();
+            ws.send(Message::text(
+                r#"{"op":0,"t":"READY","s":1,"d":{"guilds":[{"id":"1","members":[],"voice_states":[{"user_id":"2","channel_id":"3"}]}],"session_id":"s2"}}"#,
+            ))
+            .await
+            .unwrap();
+            ws.flush().await.unwrap();
+            (first, second)
+        });
+        let mut st = SessionState { token: "tok".into(), backoff: 1, ..Default::default() };
+        let end = session(&url, &mut st, &mut cmds, &|_| {}).await;
+        assert!(matches!(end, SessionEnd::Reconnect(ref why) if why.contains("classic READY requested")), "{end:?}");
+        assert!(st.classic);
+        assert_eq!((&st.session_id, st.seq, &st.resume_url), (&None, None, &None));
+        // Backoff is the loop's; the test calls the one session again at once.
+        let end = session(&url, &mut st, &mut cmds, &|_| {}).await;
+        assert!(matches!(end, SessionEnd::Reconnect(_)), "{end:?}");
+        let (first, second) = server.await.unwrap();
+        assert_eq!(first["op"], 2);
+        assert_eq!(first["d"]["capabilities"], crate::fingerprint::CAPABILITIES);
+        assert_eq!(second["op"], 2);
+        assert!(second["d"].get("capabilities").is_none() && second["d"].get("client_state").is_none(), "{second}");
+        assert_eq!(st.session_id.as_deref(), Some("s2"));
     }
 
     fn presence(status: &str) -> Value {

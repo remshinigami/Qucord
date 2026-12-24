@@ -11,6 +11,13 @@ pub struct Release {
 
 pub const RELEASES: &[Release] = &[
     Release {
+        version: "1.0.4",
+        notes: r#"### Fixed
+- Fixed signing in taking a very long time or failing outright: each sign-in attempt is now time-limited and retried once on a network hiccup, preparing the connection no longer blocks a sign-in already in flight, and a verification widget that never answers is closed after a short wait so you can try again.
+- Fixed voice channels not letting you join after signing in (nobody showing in voice channels, stuck on "RTC Connecting…"): the app now handles older passive server summaries, switches to the classic gateway READY when the supplemental one doesn't arrive, and retries a voice join Discord doesn't answer instead of waiting forever.
+- The login screen now shows Qucord's own base logo instead of a drawn badge."#,
+    },
+    Release {
         version: "1.0.3",
         notes: r#"### Added
 - New native sign-in screen in Qucord's purple and orange: email or phone and password, two-factor codes (authenticator, SMS or backup code) and captcha, all right inside Qucord with no Discord web page.

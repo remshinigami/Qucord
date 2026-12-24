@@ -19,6 +19,11 @@ const MAX_BYTES: usize = 64 * 1024;
 const LOGIN_PAGE: &str = "https://discord.com/login";
 /// A ticket longer than this is not one Discord issued.
 const MAX_TICKET: usize = 4096;
+/// One sign-in request's whole exchange (connect, send, answer): a stalled or
+/// half-open connection fails here instead of holding the form.
+const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(7);
+/// How long the background fingerprint lookups may take.
+const PREPARE_TIMEOUT: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoginError {
@@ -173,9 +178,11 @@ pub async fn prepare() {
 }
 
 async fn prepare_with(client: &wreq::Client) -> Option<String> {
-    let mut slot = fingerprint_slot().lock().await;
-    if let Some(known) = &*slot {
-        return known.clone();
+    {
+        let slot = fingerprint_slot().lock().await;
+        if let Some(known) = &*slot {
+            return known.clone();
+        }
     }
     let fetch = async {
         let headers = crate::http::discord_headers();
@@ -191,7 +198,7 @@ async fn prepare_with(client: &wreq::Client) -> Option<String> {
         let valid = (1..=256).contains(&fingerprint.len()) && fingerprint.bytes().all(|b| b.is_ascii_graphic());
         valid.then_some(fingerprint)
     };
-    let fingerprint = tokio::time::timeout(Duration::from_secs(10), fetch).await.ok().flatten();
+    let fingerprint = tokio::time::timeout(PREPARE_TIMEOUT, fetch).await.ok().flatten();
     // Read and dropped: only the fingerprint is kept.
     let metadata = async {
         let mut headers = crate::http::discord_headers();
@@ -204,9 +211,18 @@ async fn prepare_with(client: &wreq::Client) -> Option<String> {
         let response = req.send().await.ok()?;
         read(response, MAX_BYTES).await
     };
-    let _ = tokio::time::timeout(Duration::from_secs(5), metadata).await;
-    *slot = Some(fingerprint.clone());
-    fingerprint
+    let _ = tokio::time::timeout(PREPARE_TIMEOUT, metadata).await;
+    let mut slot = fingerprint_slot().lock().await;
+    if slot.is_none() {
+        *slot = Some(fingerprint.clone());
+    }
+    slot.clone().flatten()
+}
+
+/// The fingerprint if `prepare` already finished; never waits for it. A
+/// sign-in submit goes out at once, with or without it (it is optional).
+fn cached_fingerprint() -> Option<String> {
+    fingerprint_slot().try_lock().ok().and_then(|slot| slot.clone().flatten())
 }
 
 fn request(client: &wreq::Client, method: Method, path: &str, fingerprint: Option<&str>) -> wreq::RequestBuilder {
@@ -225,16 +241,10 @@ fn request(client: &wreq::Client, method: Method, path: &str, fingerprint: Optio
     req
 }
 
-async fn post(path: &str, body: &impl serde::Serialize, solved: Option<&CaptchaAnswer>) -> Result<Answer, LoginError> {
-    if solved.is_some() && solved.is_some_and(|s| s.key.is_empty() || s.key.len() > 4096) {
-        return Err(LoginError::CaptchaRejected);
-    }
-    let client = crate::http::discord_client();
-    let fingerprint = prepare_with(&client).await;
-    let payload = serde_json::to_vec(body).map_err(|_| LoginError::Protocol)?;
-    let mut req = request(&client, Method::POST, path, fingerprint.as_deref())
+async fn attempt_post(client: &wreq::Client, path: &str, payload: &[u8], fingerprint: Option<&str>, solved: Option<&CaptchaAnswer>) -> Result<Answer, LoginError> {
+    let mut req = request(client, Method::POST, path, fingerprint)
         .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(payload);
+        .body(payload.to_vec());
     if let Some(solved) = solved {
         for (name, value) in [
             ("x-captcha-key", Some(solved.key.clone())),
@@ -248,28 +258,52 @@ async fn post(path: &str, body: &impl serde::Serialize, solved: Option<&CaptchaA
             }
         }
     }
-    let response = req.send().await.map_err(|_| LoginError::Network)?;
-    let status = response.status();
-    let header = |name: &str| {
-        response
+    let exchange = async {
+        let response = req.send().await.map_err(|_| LoginError::Network)?;
+        let status = response.status();
+        let header = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.parse::<f64>().ok())
+        };
+        let retry_after = header("retry-after").or_else(|| header("x-ratelimit-reset-after"));
+        let page = response
             .headers()
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.parse::<f64>().ok())
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with("text/html") || value.starts_with("text/plain"));
+        let bytes = match read(response, MAX_BYTES).await {
+            Some(bytes) => bytes,
+            // The wait a rate limit asks for is in its status and headers, body or not.
+            None if status == StatusCode::TOO_MANY_REQUESTS => Vec::new(),
+            None => return Err(LoginError::Protocol),
+        };
+        Ok(Answer { status, bytes, retry_after, page })
     };
-    let retry_after = header("retry-after").or_else(|| header("x-ratelimit-reset-after"));
-    let page = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.starts_with("text/html") || value.starts_with("text/plain"));
-    let bytes = match read(response, MAX_BYTES).await {
-        Some(bytes) => bytes,
-        // The wait a rate limit asks for is in its status and headers, body or not.
-        None if status == StatusCode::TOO_MANY_REQUESTS => Vec::new(),
-        None => return Err(LoginError::Protocol),
-    };
-    Ok(Answer { status, bytes, retry_after, page })
+    tokio::time::timeout(ATTEMPT_TIMEOUT, exchange).await.map_err(|_| LoginError::Network)?
+}
+
+async fn post(path: &str, body: &impl serde::Serialize, solved: Option<&CaptchaAnswer>) -> Result<Answer, LoginError> {
+    if solved.is_some() && solved.is_some_and(|s| s.key.is_empty() || s.key.len() > 4096) {
+        return Err(LoginError::CaptchaRejected);
+    }
+    let payload = serde_json::to_vec(body).map_err(|_| LoginError::Protocol)?;
+    let client = crate::http::discord_client();
+    // Never waits for the background fingerprint: the sign-in goes out at once.
+    let fingerprint = cached_fingerprint();
+    match attempt_post(&client, path, &payload, fingerprint.as_deref(), solved).await {
+        Ok(answer) => Ok(answer),
+        // A dropped connection or a stalled request gets one more try on a
+        // fresh connection (the first may have been a half-open socket after
+        // a network change). Refusals and challenges are never retried.
+        Err(LoginError::Network) => {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            attempt_post(&client, path, &payload, fingerprint.as_deref(), solved).await
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Submits the login form once. `solved` replays it with the challenge the
@@ -567,6 +601,14 @@ mod tests {
         assert_eq!(captcha(&answer(400, r#"{"captcha_key":["x"],"captcha_sitekey":"abc","captcha_service":"recaptcha"}"#)).unwrap(), Err(LoginError::UnsupportedCaptcha));
         assert!(captcha(&answer(400, r#"{"message":"Invalid Form Body","errors":{}}"#)).is_none());
         assert!(captcha(&answer(429, r#"{"captcha_key":["x"],"captcha_sitekey":"abc"}"#)).is_none());
+    }
+
+    #[test]
+    fn a_cached_fingerprint_never_waits_for_prepare() {
+        // While a background prepare holds the slot, a sign-in submit does not block on it.
+        let held = fingerprint_slot().try_lock().expect("fingerprint slot is free in tests");
+        assert!(cached_fingerprint().is_none());
+        drop(held);
     }
 
     #[test]

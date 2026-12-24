@@ -1063,6 +1063,32 @@ impl Store {
         }
     }
 
+    /// PASSIVE_UPDATE_V1: a server's passive summary (the older shape), which
+    /// carries its voice states whole: everyone in voice there, with the
+    /// members involved.
+    pub fn passive_update_v1(&mut self, d: &Value) {
+        let Some(guild) = Id::from_value(&d["guild_id"]) else { return };
+        for m in d["members"].as_array().into_iter().flatten() {
+            self.remember_member(guild, m);
+            if let Ok(u) = User::deserialize(&m["user"]) {
+                self.users.entry(u.id).or_insert(u);
+            }
+        }
+        let states = d["voice_states"].as_array();
+        for vs in states.into_iter().flatten() {
+            self.voice_state_in(Some(guild), vs);
+        }
+        // The event lists the server's voice states whole: anyone of its
+        // members not listed left voice since the last summary.
+        let listed: Vec<Id> = states.into_iter().flatten().filter_map(|vs| Id::from_value(&vs["user_id"])).collect();
+        let gone: Vec<Id> = self.voice_at.keys().filter(|(g, u)| *g == Some(guild) && !listed.contains(u)).map(|(_, u)| *u).collect();
+        for user in gone {
+            if let Some(channel) = self.voice_at.remove(&(Some(guild), user)) {
+                self.leave_voice_channel(channel, user);
+            }
+        }
+    }
+
     pub fn poll_vote_event(&mut self, add: bool, v: &Value) {
         let (Some(ch), Some(mid)) = (Id::from_value(&v["channel_id"]), Id::from_value(&v["message_id"])) else { return };
         let Some(answer) = v["answer_id"].as_u64() else { return };
@@ -3917,6 +3943,31 @@ mod tests {
         assert_eq!(store.voice[&Id(12)], [Id(3)]);
         assert!(store.voice_flags_in(Id(11), Id(4)).muted);
         assert!(!store.voice_flags.contains_key(&(Id(11), Id(2))) && store.voice_flags.contains_key(&(Id(12), Id(3))));
+        assert_eq!(store.members[&(Id(500), Id(4))].nick.as_deref(), Some("Four"));
+        assert_eq!(store.users[&Id(4)].username, "four");
+    }
+
+    /// PASSIVE_UPDATE_V1 (the older passive summary) lists a server's voice
+    /// states whole: the roster is brought up to date and stale rows dropped.
+    #[test]
+    fn a_passive_update_v1_replaces_a_servers_voice_roster() {
+        let mut store = Store::default();
+        store.upsert_guild(&json!({ "id": "500", "name": "S", "channels": [
+            { "id": "11", "type": 2, "name": "Voice" },
+            { "id": "12", "type": 2, "name": "Other" },
+        ] }));
+        store.upsert_guild(&json!({ "id": "600", "name": "T", "channels": [{ "id": "13", "type": 2, "name": "There" }] }));
+        store.voice_state_update(&json!({ "guild_id": "500", "user_id": "2", "channel_id": "11" }));
+        store.voice_state_update(&json!({ "guild_id": "600", "user_id": "2", "channel_id": "13" }));
+        store.passive_update_v1(&json!({
+            "guild_id": "500",
+            "voice_states": [{ "user_id": "4", "channel_id": "12", "self_mute": true }],
+            "members": [{ "user": { "id": "4", "username": "four" }, "nick": "Four", "roles": [] }],
+        }));
+        assert!(!store.voice.contains_key(&Id(11)), "the member no longer listed left voice");
+        assert_eq!(store.voice[&Id(12)], [Id(4)]);
+        assert!(store.voice_flags_in(Id(12), Id(4)).muted);
+        assert_eq!(store.voice[&Id(13)], [Id(2)], "another server's call is untouched");
         assert_eq!(store.members[&(Id(500), Id(4))].nick.as_deref(), Some("Four"));
         assert_eq!(store.users[&Id(4)].username, "four");
     }

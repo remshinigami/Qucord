@@ -94,6 +94,9 @@ pub enum Command {
     /// Ask for a server's events as they happen without opening it (the
     /// server of the call you're in): see `guild_subscription`.
     SubscribeGuild(Id),
+    /// Reconnect without capabilities for the classic READY, whose guilds carry
+    /// their voice states directly (used when READY_SUPPLEMENTAL never came).
+    ForceClassicGateway,
     /// A page of a channel's pins: the newest, or those pinned `before`
     /// the given `pinned_at`.
     FetchPins { channel: Id, before: Option<String> },
@@ -1171,6 +1174,11 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
             Command::SubscribeGuild(guild) => {
                 if let Some(g) = &gateway {
                     let _ = g.send(GatewayCommand::Send(guild_subscription(guild)));
+                }
+            }
+            Command::ForceClassicGateway => {
+                if let Some(g) = &gateway {
+                    let _ = g.send(GatewayCommand::ForceClassic);
                 }
             }
             Command::MemberRole { guild, user, role, add } => {

@@ -38,7 +38,7 @@ const TEXT_SOFT: Color32 = rgb(0xb5bac1);
 const HINT: Color32 = rgb(0x6d6f78);
 const ERROR_TEXT: Color32 = Color32::from_rgb(0xff, 0xb4, 0xb4);
 
-/// Purple → magenta → orange, the brand line used on the card's top edge and badge.
+/// Purple → magenta → orange, the brand line used on the card's top edge.
 const BRAND: [(f32, Color32); 3] = [(0.0, PURPLE), (0.55, rgb(0xb14bff)), (1.0, ORANGE)];
 
 impl Qucord {
@@ -109,12 +109,10 @@ impl Qucord {
         gradient::rounded_rect(ui.painter(), bar, 1.5, 90.0, &BRAND);
         ui.add_space(22.0);
         let (head, _) = ui.allocate_exact_size(vec2(width, 136.0), Sense::hover());
-        let p = ui.painter();
         let cx = head.center().x;
-        let badge = Rect::from_center_size(pos2(cx, head.top() + 34.0), vec2(64.0, 64.0));
-        p.circle_filled(badge.center(), 48.0, alpha(0x7a52ff, 24));
-        gradient::rounded_rect(p, badge, 18.0, 155.0, &BRAND);
-        p.text(badge.center() + vec2(0.0, -2.0), Align2::CENTER_CENTER, "Q", crate::style::bold_font(36.0), Color32::WHITE);
+        // Qucord's own logo (the Home button's base one), not a drawn badge.
+        crate::ui::home_button::paint_logo(ui, pos2(cx, head.top() + 34.0), 68.0);
+        let p = ui.painter();
         p.text(pos2(cx, head.top() + 92.0), Align2::CENTER_CENTER, "Qucord", crate::style::bold_font(27.0), TEXT);
         let subtitle = if self.login.mfa.is_some() {
             crate::i18n::tr("Two-factor authentication")

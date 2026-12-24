@@ -41,6 +41,12 @@ pub const LOCK: &str = "\u{E72E}";
 
 /// Joining: how long Discord gets to give you a working call.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(20);
+/// While Discord hasn't answered a join at all (no own VOICE_STATE_UPDATE or
+/// VOICE_SERVER_UPDATE), the op 4 (and the server's subscription) is sent
+/// again this often…
+const JOIN_RETRY_EVERY: Duration = Duration::from_secs(4);
+/// …up to this many times, within `JOIN_TIMEOUT`.
+const JOIN_RETRIES: u8 = 4;
 /// Waits before each automatic rejoin after a call dropped (like Discord's client).
 const REJOIN_BACKOFF: [Duration; 5] =
     [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8), Duration::from_secs(15)];
@@ -124,6 +130,10 @@ pub struct VoiceSession {
     pub gen: u64,
     /// When Qucord last asked to join (op 4), for the join timeout.
     pub joined_at: Instant,
+    /// When the join (op 4) was last sent, for the unanswered-join retry.
+    pub join_sent_at: Instant,
+    /// How many times the join was sent again while Discord stayed silent.
+    pub join_retries: u8,
     /// Rejoins since the call last stayed up for `STABLE_AFTER`.
     pub attempt: usize,
     pub rejoin: Option<Rejoin>,
@@ -1042,6 +1052,8 @@ impl Qucord {
                 channel,
                 gen: next_gen(),
                 joined_at: now,
+                join_sent_at: now,
+                join_retries: 0,
                 attempt: 0,
                 rejoin: None,
                 leave_pending: false,
@@ -1338,6 +1350,8 @@ impl Qucord {
             channel,
             gen: next_gen(),
             joined_at: Instant::now(),
+            join_sent_at: Instant::now(),
+            join_retries: 0,
             attempt: 0,
             rejoin: None,
             leave_pending: false,
@@ -1729,6 +1743,8 @@ impl Qucord {
                         log::info!("voice: rejoining ({})", r.why);
                         v.rejoin = None;
                         v.joined_at = now;
+                        v.join_sent_at = now;
+                        v.join_retries = 0;
                         self.backend.send(Command::VoiceState { guild: v.guild, channel: Some(v.channel), mute: self.self_mute || self.self_deaf, deaf: self.self_deaf });
                         wake = Some(Duration::from_millis(500));
                     }
@@ -1744,7 +1760,35 @@ impl Qucord {
                 if now >= v.joined_at + JOIN_TIMEOUT {
                     timed_out = true;
                 } else {
-                    wake = Some(v.joined_at + JOIN_TIMEOUT - now);
+                    let mut next = v.joined_at + JOIN_TIMEOUT;
+                    // Discord hasn't answered the join yet (no own voice state
+                    // or no voice server): ask again before the timeout, so a
+                    // lost answer or an unsubscribed server doesn't leave the
+                    // call stuck on "RTC Connecting…".
+                    if v.session_id.is_none() || v.server.is_none() {
+                        let retry_at = v.join_sent_at + JOIN_RETRY_EVERY;
+                        if now >= retry_at && v.join_retries < JOIN_RETRIES {
+                            v.join_retries += 1;
+                            v.join_sent_at = now;
+                            let retries = v.join_retries;
+                            let guild = v.guild;
+                            let channel = v.channel;
+                            log::info!(
+                                "voice: Discord hasn't answered the join after {} ms (state {}, server {}); asking again ({retries}/{JOIN_RETRIES})",
+                                v.joined_at.elapsed().as_millis(),
+                                v.session_id.is_some(),
+                                v.server.is_some()
+                            );
+                            if let Some(guild) = guild {
+                                self.backend.send(Command::SubscribeGuild(guild));
+                            }
+                            self.backend.send(Command::VoiceState { guild, channel: Some(channel), mute: self.self_mute || self.self_deaf, deaf: self.self_deaf });
+                            next = next.min(now + JOIN_RETRY_EVERY);
+                        } else if v.join_retries < JOIN_RETRIES {
+                            next = next.min(retry_at);
+                        }
+                    }
+                    wake = Some(next - now);
                 }
             } else if v.attempt > 0 && v.up_since.is_some_and(|at| now >= at + STABLE_AFTER) {
                 v.attempt = 0;

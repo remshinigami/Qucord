@@ -33,6 +33,12 @@ pub enum ConnState {
 
 /// Fetched profiles kept at once (see `App::trim_profiles`).
 const PROFILES_KEPT: usize = 300;
+/// How long a compact READY waits for its READY_SUPPLEMENTAL before the
+/// gateway is asked for the classic READY (which carries voice states).
+const READY_SUPPLEMENTAL_WAIT: Duration = Duration::from_secs(10);
+/// A captcha widget that stays open this long without an answer is closed,
+/// leaving Discord's Try Again and Back buttons.
+const CAPTCHA_WAIT: Duration = Duration::from_secs(45);
 
 #[derive(Default)]
 pub struct LoginState {
@@ -58,6 +64,8 @@ pub struct LoginState {
     pub captcha: Option<discord::auth::LoginCaptcha>,
     pub captcha_view: Option<crate::captcha_view::CaptchaView>,
     pub captcha_error: Option<String>,
+    /// When the captcha widget opened: one that never answers is closed.
+    pub captcha_opened_at: Option<Instant>,
     /// The solved captcha answer, replayed with the next submit.
     pub solved: Option<discord::model::CaptchaAnswer>,
     /// The login screen has warmed the sign-in connection.
@@ -616,6 +624,11 @@ pub struct Qucord {
     pub gateway_session: Option<String>,
     /// This login's hash in Settings → Devices (READY, AUTH_SESSION_CHANGE).
     pub auth_session: Option<String>,
+    /// A compact READY came without its READY_SUPPLEMENTAL by this time: the
+    /// gateway is asked for the classic READY, which carries voice states.
+    pub ready_supplemental_deadline: Option<Instant>,
+    /// The classic READY has been asked for in this session.
+    pub classic_gateway_requested: bool,
     /// Discord's "Invite friends to …" modal, while open.
     pub invite: Option<crate::ui::invite::InviteModal>,
     /// Home → Message Requests page is showing (instead of Friends).
@@ -1120,6 +1133,8 @@ impl Qucord {
             discovery: Default::default(),
             gateway_session: None,
             auth_session: None,
+            ready_supplemental_deadline: None,
+            classic_gateway_requested: false,
             invite: None,
             requests_open: false,
             requests_spam: false,
@@ -1941,6 +1956,8 @@ impl Qucord {
     fn reset_session(&mut self) {
         self.qucord.external = Default::default();
         self.store = Store::default();
+        self.ready_supplemental_deadline = None;
+        self.classic_gateway_requested = false;
         self.registry.clear();
         self.registry_unsaved = None;
         self.registry_asked.clear();
@@ -2562,6 +2579,18 @@ impl Qucord {
                 self.social_loading();
                 self.gateway_session = d["session_id"].as_str().map(String::from);
                 self.auth_session = d["auth_session_id_hash"].as_str().map(String::from);
+                // A compact READY (users listed once, own members in
+                // `merged_members`) leaves servers' voice states to the
+                // READY_SUPPLEMENTAL that follows it. When that one doesn't
+                // come, the gateway is asked for the classic READY instead.
+                let compact = d["users"].is_array()
+                    && d["guilds"].is_array()
+                    && d["guilds"].as_array().map_or(0, Vec::len) == d["merged_members"].as_array().map_or(0, Vec::len);
+                self.ready_supplemental_deadline = compact.then(|| Instant::now() + READY_SUPPLEMENTAL_WAIT);
+                self.classic_gateway_requested = false;
+                if compact {
+                    log::info!("gateway: compact READY; waiting for READY_SUPPLEMENTAL (voice states, members)");
+                }
                 // What changed while disconnected was never heard of.
                 self.forget_commands(|tag| tag.starts_with("apps:"));
                 // A preview ends with the session that started it.
@@ -2662,6 +2691,7 @@ impl Qucord {
                 }
             }
             "MESSAGE_REACTION_ADD_MANY" | "MESSAGE_POLL_VOTE_ADD_MANY" => self.store.add_many(name, &d),
+            "PASSIVE_UPDATE_V1" => self.store.passive_update_v1(&d),
             "PASSIVE_UPDATE_V2" => self.store.passive_update(&d),
             // Voice channels' statuses and calls (op 43's answer, then changes).
             "CHANNEL_INFO" => self.store.channel_info(&d),
@@ -2971,6 +3001,12 @@ impl Qucord {
                 self.thread_roster_member_changed(&d);
             }
             "READY_SUPPLEMENTAL" => {
+                self.ready_supplemental_deadline = None;
+                self.classic_gateway_requested = false;
+                log::info!(
+                    "gateway: READY_SUPPLEMENTAL received ({} servers' voice states and members)",
+                    d["guilds"].as_array().map_or(0, Vec::len)
+                );
                 // Servers' then friends' copies of each presence; the store
                 // keeps the one Discord would show.
                 let mp = &d["merged_presences"];
@@ -5415,6 +5451,7 @@ impl Qucord {
         self.login.captcha = None;
         self.login.captcha_view = None;
         self.login.captcha_error = None;
+        self.login.captcha_opened_at = None;
         self.login.solved = None;
         self.login.webview_rect = None;
         self.login.busy = false;
@@ -5427,6 +5464,7 @@ impl Qucord {
     /// Discord answered a sign-in step: the next step, or why it stopped.
     fn auth_answered(&mut self, result: Result<discord::auth::Step, discord::auth::LoginError>) {
         self.login.busy = false;
+        self.login.captcha_opened_at = None;
         match result {
             Ok(discord::auth::Step::Token { token, locale }) => {
                 self.login.error = None;
@@ -5487,6 +5525,24 @@ impl Qucord {
         }
     }
 
+    /// A compact READY whose READY_SUPPLEMENTAL never came leaves servers
+    /// without their voice states (and the rest of their members). Ask the
+    /// gateway for the classic READY once, which has them in each server.
+    fn gateway_fallback_tick(&mut self) {
+        if let Some(due) = self.ready_supplemental_deadline {
+            if Instant::now() < due {
+                self.ctx.request_repaint_after(due - Instant::now());
+                return;
+            }
+            self.ready_supplemental_deadline = None;
+            if !self.classic_gateway_requested {
+                self.classic_gateway_requested = true;
+                log::warn!("gateway: READY_SUPPLEMENTAL didn't arrive; reconnecting for the classic READY");
+                self.backend.send(Command::ForceClassicGateway);
+            }
+        }
+    }
+
     /// The login screen's captcha: open the service's widget over the card,
     /// and send its answer back with the same sign-in.
     fn manage_login_view(&mut self, frame: &eframe::Frame) {
@@ -5504,6 +5560,7 @@ impl Qucord {
         }
         if self.screen != Screen::Login {
             self.login.captcha_view = None;
+            self.login.captcha_opened_at = None;
             self.login.webview_rect = None;
             return;
         }
@@ -5513,11 +5570,13 @@ impl Qucord {
         }
         if self.login.captcha.is_none() || self.login.busy {
             self.login.captcha_view = None;
+            self.login.captcha_opened_at = None;
             return;
         }
         let Some(rect) = self.login.webview_rect else { return };
         if self.login.captcha_error.is_some() {
             self.login.captcha_view = None;
+            self.login.captcha_opened_at = None;
             return;
         }
         let ppp = self.ctx.pixels_per_point();
@@ -5530,6 +5589,7 @@ impl Qucord {
                     Ok(v) => {
                         log::info!("login: verification widget opened ({} ms)", started.elapsed().as_millis());
                         self.login.captcha_view = Some(v);
+                        self.login.captcha_opened_at = Some(Instant::now());
                     }
                     Err(e) => {
                         log::warn!("login: captcha: {e}");
@@ -5546,11 +5606,26 @@ impl Qucord {
                     Some(Err(e)) => {
                         log::warn!("login: captcha: {e}");
                         v.hide();
+                        self.login.captcha_view = None;
+                        self.login.captcha_opened_at = None;
                         self.login.captcha_error = Some(format!("{e}."));
                         self.ctx.request_repaint();
                         return;
                     }
-                    None => {}
+                    None => {
+                        // A widget Discord's page never finishes (stuck
+                        // loading, network hiccup): don't leave the card
+                        // spinning forever. Close it so Try Again / Back show.
+                        if self.login.captcha_opened_at.is_some_and(|at| at.elapsed() >= CAPTCHA_WAIT) {
+                            log::warn!("login: captcha: no answer after {} s; closing the widget", CAPTCHA_WAIT.as_secs());
+                            v.hide();
+                            self.login.captcha_view = None;
+                            self.login.captcha_opened_at = None;
+                            self.login.captcha_error = Some(crate::i18n::tr("The verification timed out. Try again or go back.").to_string());
+                            self.ctx.request_repaint();
+                            return;
+                        }
+                    }
                 }
             }
         }
@@ -6413,6 +6488,7 @@ impl eframe::App for Qucord {
             self.want_profile(user, guild);
         }
         self.listen_along_tick();
+        self.gateway_fallback_tick();
         self.voice_tick();
         self.last_call_tick();
         self.camera_tick();

@@ -1360,6 +1360,8 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
 
     while let Some(cmd) = rx.recv().await {
         match cmd {
+            // The demo's READY is never compact, so the fallback has nothing to do.
+            Command::ForceClassicGateway => {}
             Command::Login { .. } => {
                 em.emit(Event::Gateway(GatewayEvent::Connecting));
                 sleep(Duration::from_millis(300)).await;
