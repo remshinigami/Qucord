@@ -8,9 +8,9 @@
 
 ## Download
 
-Grab the latest `qucord.exe` from the [Releases](../../releases) page. No install needed: run it and log in.
+Grab the latest `QucordSetup.exe` from the [Releases](../../releases) page and run it. It installs Qucord in your Programs folder, adds a desktop shortcut and a Start menu entry and adds Qucord to Installed apps. No administrator rights needed.
 
-Qucord updates itself: open **Settings → Update** to check for a new version, read what changed and update with one click. It downloads the new `qucord.exe`, restarts and keeps your login, settings and plugins.
+Qucord updates itself: open **Settings → Update** to check for a new version, read what changed and update with one click. It downloads the new installer, restarts and keeps your login, settings and plugins.
 
 ## Build from source
 

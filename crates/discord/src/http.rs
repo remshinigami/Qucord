@@ -2057,7 +2057,7 @@ mod tests {
         assert_eq!(path_shape("/api/v9/users/@me/remote-auth/login"), "/api/v9/users/@me/remote-auth/login");
         assert_eq!(path_shape("/api/v9/users/@me/settings-proto/1"), "/api/v9/users/@me/settings-proto/1");
         assert_eq!(path_shape("/api/v9/auth/verify/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "/api/v9/auth/verify/…");
-        assert_eq!(path_shape("/api/v9/invites/TgKP2PYwc8"), "/api/v9/invites/…");
+        assert_eq!(path_shape("/api/v9/invites/Ab3dEf9h"), "/api/v9/invites/…");
         assert_eq!(path_shape("/api/v9/entitlements/gift-codes/Ab3dEf"), "/api/v9/entitlements/gift-codes/…");
         // Codes that look like route words.
         assert_eq!(path_shape("/api/v9/invites/friends123?with_counts=true"), "/api/v9/invites/…");

@@ -109,17 +109,17 @@ enum TileClick {
     Watch,
     /// Your own stream onto the stage, or back off it.
     OwnStream,
-    Camera,
-    Profile,
+    /// Someone's tile (camera or avatar): onto the stage as "capo". Clicking
+    /// the stage again goes back to the grid.
+    Focus,
 }
 
-fn tile_click(screen: bool, watched: bool, me: bool, picture: bool) -> TileClick {
+fn tile_click(screen: bool, watched: bool, me: bool) -> TileClick {
     match screen {
         true if watched => TileClick::Stage,
         true if !me => TileClick::Watch,
         true => TileClick::OwnStream,
-        false if picture => TileClick::Camera,
-        false => TileClick::Profile,
+        false => TileClick::Focus,
     }
 }
 
@@ -156,6 +156,14 @@ fn tile_grid(n: usize, area: Vec2, gap: f32) -> (usize, Vec2) {
     }
     let scale = (MAX_TILE_W / best.1.x.max(1.0)).min(1.0);
     (best.0, best.1 * scale)
+}
+
+/// Tile size for the scrolling fallback: fixed 200 px tiles, shortened to fit
+/// a strip lower than a tile (a DM call's member strip) instead of spilling
+/// over the controls bar.
+fn scroll_tile_size(area: Vec2) -> Vec2 {
+    let h = area.y.min(MIN_TILE_W * 9.0 / 16.0).max(0.0);
+    vec2(h * 16.0 / 9.0, h)
 }
 
 /// Reserve only the original tile strip and gap. The toggle overlays the video.
@@ -565,6 +573,7 @@ impl Qucord {
         let resp = paint_tile(ui, &t, stage, &tile, false, true, true);
         if resp.clicked() {
             self.camera.focused = None;
+            self.camera.focus_from = None;
         }
         if resp.secondary_clicked() {
             let at = resp.interact_pointer_pos().unwrap_or(stage.center());
@@ -651,7 +660,7 @@ impl Qucord {
         let grid = area.with_max_y(area.bottom() - below);
         let n = tiles.len().max(1);
         let (cols, size) = tile_grid(n, grid.size(), TILE_GAP);
-        let mut clicked: Option<(usize, egui::Pos2)> = None;
+        let mut clicked: Option<(usize, Rect)> = None;
         let mut menu: Option<(Id, egui::Pos2)> = None;
         let mut tile_act: Option<(Id, TileAct)> = None;
         let mut grid_bottom = area.bottom() - below;
@@ -671,31 +680,38 @@ impl Qucord {
                     tile_act = Some((tile.id, act));
                 }
                 if resp.clicked() {
-                    clicked = Some((i, resp.interact_pointer_pos().unwrap_or(min)));
+                    clicked = Some((i, rect));
                 }
                 if resp.secondary_clicked() {
                     menu = Some((tile.id, resp.interact_pointer_pos().unwrap_or(min)));
                 }
             }
         } else {
-            // Many people: fixed-size tiles that scroll.
-            let size = vec2(MIN_TILE_W, MIN_TILE_W * 9.0 / 16.0);
+            // Many people: fixed-size tiles that scroll. A short strip (DM
+            // calls) gets shorter tiles rather than clipped ones, and each
+            // row is centred by its own tile count.
+            let size = scroll_tile_size(area.size());
             let cols = (((area.width() + TILE_GAP) / (size.x + TILE_GAP)).floor() as usize).max(1);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area));
             crate::ui::scroll::vertical().id_salt("call_tiles").auto_shrink([false, false]).show(&mut child, |ui| {
                 let rows = n.div_ceil(cols);
-                let row_w = cols as f32 * size.x + (cols - 1) as f32 * TILE_GAP;
-                let (space, _) = ui.allocate_exact_size(vec2(ui.available_width(), rows as f32 * (size.y + TILE_GAP)), Sense::hover());
-                let left = space.center().x - row_w / 2.0;
+                let content_h = rows as f32 * size.y + rows.saturating_sub(1) as f32 * TILE_GAP;
+                let (space, _) = ui.allocate_exact_size(vec2(ui.available_width(), content_h), Sense::hover());
                 for (i, tile) in tiles.iter().enumerate() {
-                    let min = pos2(left + (i % cols) as f32 * (size.x + TILE_GAP), space.top() + (i / cols) as f32 * (size.y + TILE_GAP));
+                    let (row, col) = (i / cols, i % cols);
+                    let in_row = if row == rows - 1 { n - row * cols } else { cols };
+                    let row_w = in_row as f32 * size.x + (in_row - 1) as f32 * TILE_GAP;
+                    let min = pos2(
+                        space.center().x - row_w / 2.0 + col as f32 * (size.x + TILE_GAP),
+                        space.top() + row as f32 * (size.y + TILE_GAP),
+                    );
                     let rect = Rect::from_min_size(min, size);
                     let resp = paint_tile(ui, t, rect, tile, tile.screen && watched.iter().any(|(s, _)| *s == tile.id), false, names);
                     if let Some(act) = tile_buttons(ui, rect, tile, names) {
                         tile_act = Some((tile.id, act));
                     }
                     if resp.clicked() {
-                        clicked = Some((i, resp.interact_pointer_pos().unwrap_or(min)));
+                        clicked = Some((i, rect));
                     }
                     if resp.secondary_clicked() {
                         menu = Some((tile.id, resp.interact_pointer_pos().unwrap_or(min)));
@@ -713,19 +729,15 @@ impl Qucord {
             Some((uid, TileAct::Menu(button))) => self.toggle_voice_menu(super::voice_menu::VoiceMenuKind::User(uid, channel), button),
             None => {}
         }
-        if let Some((i, at)) = clicked {
+        if let Some((i, rect)) = clicked {
             let tile = &tiles[i];
-            match tile_click(tile.screen, watched.iter().any(|(s, _)| *s == tile.id), tile.me, tile.preview.is_some()) {
+            match tile_click(tile.screen, watched.iter().any(|(s, _)| *s == tile.id), tile.me) {
                 TileClick::Stage => self.focus_stream(Some(tile.id)),
                 TileClick::Watch => self.watch_from_list(tile.id, channel),
                 TileClick::OwnStream => self.focus_own_stream(),
-                // A camera: onto the stage, as in Discord (its menu still has Profile).
-                TileClick::Camera => self.focus_camera(tile.id),
-                TileClick::Profile => {
-                    if let Some(user) = tile.person.user.clone() {
-                        self.open_profile(user, gid, at + vec2(12.0, -60.0));
-                    }
-                }
+                // A camera or an avatar: onto the stage as "capo", growing out of
+                // its tile (its menu still has Profile).
+                TileClick::Focus => self.focus_camera_from(tile.id, Some(rect)),
             }
         }
         if alone && can_invite {
@@ -1048,77 +1060,88 @@ impl Qucord {
                 }
             }
         }
+        // The centred controls own the middle of the bar: the right-side
+        // buttons only draw with room left between them and Hang Up (a narrow
+        // DM call, or a call with its chat open).
+        let clear = end.right() + 10.0;
+        let fits = |r: Rect| r.left() >= clear;
         if self.camera.focused.is_some() || self.golive_ui.own_stage {
             // A camera or your own stream on the stage: full screen, and back to the grid.
             let full = Rect::from_center_size(pos2(bar.right() - 34.0, cy), vec2(40.0, 40.0));
             let on = self.camera.fullscreen;
             let (glyph, tip) = if on { (crate::golive::EXIT_FULLSCREEN, "Exit Full Screen") } else { (crate::golive::FULLSCREEN, "Full Screen") };
-            if round_button(ui, full, egui::Id::new("call_camera_fullscreen"), Color32::TRANSPARENT, overlay(0.16), glyph, 17.0, t.header_primary, tip).clicked() {
+            if fits(full) && round_button(ui, full, egui::Id::new("call_camera_fullscreen"), Color32::TRANSPARENT, overlay(0.16), glyph, 17.0, t.header_primary, tip).clicked() {
                 self.toggle_camera_fullscreen();
             }
             let lay = Rect::from_center_size(pos2(bar.right() - 80.0, cy), vec2(40.0, 40.0));
-            if round_button(ui, lay, egui::Id::new("call_camera_grid"), Color32::TRANSPARENT, overlay(0.16), "", 17.0, t.header_primary, "Grid View").clicked() {
-                self.camera.focused = None;
-                self.golive_ui.own_stage = false;
+            if fits(lay) {
+                if round_button(ui, lay, egui::Id::new("call_camera_grid"), Color32::TRANSPARENT, overlay(0.16), "", 17.0, t.header_primary, "Grid View").clicked() {
+                    self.camera.focused = None;
+                    self.golive_ui.own_stage = false;
+                }
+                let icon = super::add_server::tinted_svg("grid-square", include_bytes!("../../assets/call/grid-square.svg"), t.header_primary);
+                egui::Image::new(icon).fit_to_exact_size(vec2(20.0, 20.0)).paint_at(ui, Rect::from_center_size(lay.center(), vec2(20.0, 20.0)));
             }
-            let icon = super::add_server::tinted_svg("grid-square", include_bytes!("../../assets/call/grid-square.svg"), t.header_primary);
-            egui::Image::new(icon).fit_to_exact_size(vec2(20.0, 20.0)).paint_at(ui, Rect::from_center_size(lay.center(), vec2(20.0, 20.0)));
         } else if let Some((streamer, volume, fullscreen, muted)) = focused {
             // Right end: stream volume (click for the slider), full screen and,
             // while a stream is on the stage, Discord's grid view.
             let full = Rect::from_center_size(pos2(bar.right() - 34.0, cy), vec2(40.0, 40.0));
             let vol = Rect::from_center_size(pos2(bar.right() - 80.0, cy), vec2(40.0, 40.0));
-            if round_button(ui, full, egui::Id::new("call_fullscreen"), Color32::TRANSPARENT, overlay(0.16), if fullscreen { crate::golive::EXIT_FULLSCREEN } else { crate::golive::FULLSCREEN }, 17.0, t.header_primary, if fullscreen { "Exit Full Screen" } else { "Full Screen" }).clicked() {
+            if fits(full) && round_button(ui, full, egui::Id::new("call_fullscreen"), Color32::TRANSPARENT, overlay(0.16), if fullscreen { crate::golive::EXIT_FULLSCREEN } else { crate::golive::FULLSCREEN }, 17.0, t.header_primary, if fullscreen { "Exit Full Screen" } else { "Full Screen" }).clicked() {
                 self.toggle_watch_fullscreen(streamer);
             }
             if !self.golive_ui.stream_grid {
                 let lay = Rect::from_center_size(pos2(bar.right() - 126.0, cy), vec2(40.0, 40.0));
-                if round_button(ui, lay, egui::Id::new("call_grid_view"), Color32::TRANSPARENT, overlay(0.16), "", 17.0, t.header_primary, "Grid View").clicked() {
-                    self.focus_stream(None);
-                }
-                let icon = super::add_server::tinted_svg("grid-square", include_bytes!("../../assets/call/grid-square.svg"), t.header_primary);
-                egui::Image::new(icon).fit_to_exact_size(vec2(20.0, 20.0)).paint_at(ui, Rect::from_center_size(lay.center(), vec2(20.0, 20.0)));
-            }
-            let glyph = if muted || volume <= 0.001 { SPEAKER_OFF } else { crate::style::icon::SPEAK };
-            let vr = round_button(ui, vol, egui::Id::new("call_stream_volume"), Color32::TRANSPARENT, overlay(0.16), glyph, 17.0, t.header_primary, "Stream Volume");
-            let open_id = egui::Id::new(("call_stream_volume_open", ui.ctx().viewport_id()));
-            let mut open = ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
-            if vr.clicked() {
-                open = !open;
-            }
-            if open {
-                let pop = Rect::from_min_size(pos2(vol.center().x - 30.0, vol.top() - 168.0), vec2(60.0, 156.0));
-                let resp = egui::Area::new(egui::Id::new("call_stream_volume_pop")).order(Order::Foreground).fixed_pos(pop.min).show(ui.ctx(), |ui| {
-                    let (r, _) = ui.allocate_exact_size(pop.size(), Sense::hover());
-                    ui.painter().rect_filled(r, 10.0, t.bg_floating);
-                    ui.painter().rect_stroke(r, 10.0, Stroke::new(1.0_f32, t.border_subtle));
-                    let track = Rect::from_center_size(pos2(r.center().x, r.top() + 72.0), vec2(6.0, 110.0));
-                    let tr = ui.interact(track.expand2(vec2(18.0, 8.0)), egui::Id::new("call_stream_volume_track"), Sense::click_and_drag());
-                    let mut v = volume;
-                    if let Some(pos) = tr.interact_pointer_pos().filter(|_| tr.dragged() || tr.clicked()) {
-                        v = ((track.bottom() - pos.y) / track.height()).clamp(0.0, 1.0) * 2.0;
+                if fits(lay) {
+                    if round_button(ui, lay, egui::Id::new("call_grid_view"), Color32::TRANSPARENT, overlay(0.16), "", 17.0, t.header_primary, "Grid View").clicked() {
+                        self.focus_stream(None);
                     }
-                    ui.painter().rect_filled(track, 3.0, overlay(0.2));
-                    let fill_h = track.height() * v / 2.0;
-                    ui.painter().rect_filled(Rect::from_min_max(pos2(track.left(), track.bottom() - fill_h), track.max), 3.0, t.accent);
-                    ui.painter().circle_filled(pos2(track.center().x, track.bottom() - fill_h), 8.0, Color32::WHITE);
-                    ui.painter().text(pos2(r.center().x, r.bottom() - 16.0), Align2::CENTER_CENTER, format!("{:.0}%", v * 100.0), FontId::proportional(12.0), t.text_normal);
-                    (v, tr.drag_stopped() || tr.clicked())
-                });
-                let (v, done) = resp.inner;
-                if (v - volume).abs() > f32::EPSILON || done {
-                    // Like Discord's: turning a muted stream up unmutes it.
-                    if muted && v > 0.0 {
-                        self.toggle_watch_mute(streamer);
-                    }
-                    self.set_watch_volume(streamer, v, done);
-                }
-                let outside = ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !resp.response.rect.contains(p) && !vol.contains(p)));
-                if outside || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    open = false;
+                    let icon = super::add_server::tinted_svg("grid-square", include_bytes!("../../assets/call/grid-square.svg"), t.header_primary);
+                    egui::Image::new(icon).fit_to_exact_size(vec2(20.0, 20.0)).paint_at(ui, Rect::from_center_size(lay.center(), vec2(20.0, 20.0)));
                 }
             }
-            ui.data_mut(|d| d.insert_temp(open_id, open));
+            if fits(vol) {
+                let glyph = if muted || volume <= 0.001 { SPEAKER_OFF } else { crate::style::icon::SPEAK };
+                let vr = round_button(ui, vol, egui::Id::new("call_stream_volume"), Color32::TRANSPARENT, overlay(0.16), glyph, 17.0, t.header_primary, "Stream Volume");
+                let open_id = egui::Id::new(("call_stream_volume_open", ui.ctx().viewport_id()));
+                let mut open = ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false));
+                if vr.clicked() {
+                    open = !open;
+                }
+                if open {
+                    let pop = Rect::from_min_size(pos2(vol.center().x - 30.0, vol.top() - 168.0), vec2(60.0, 156.0));
+                    let resp = egui::Area::new(egui::Id::new("call_stream_volume_pop")).order(Order::Foreground).fixed_pos(pop.min).show(ui.ctx(), |ui| {
+                        let (r, _) = ui.allocate_exact_size(pop.size(), Sense::hover());
+                        ui.painter().rect_filled(r, 10.0, t.bg_floating);
+                        ui.painter().rect_stroke(r, 10.0, Stroke::new(1.0_f32, t.border_subtle));
+                        let track = Rect::from_center_size(pos2(r.center().x, r.top() + 72.0), vec2(6.0, 110.0));
+                        let tr = ui.interact(track.expand2(vec2(18.0, 8.0)), egui::Id::new("call_stream_volume_track"), Sense::click_and_drag());
+                        let mut v = volume;
+                        if let Some(pos) = tr.interact_pointer_pos().filter(|_| tr.dragged() || tr.clicked()) {
+                            v = ((track.bottom() - pos.y) / track.height()).clamp(0.0, 1.0) * 2.0;
+                        }
+                        ui.painter().rect_filled(track, 3.0, overlay(0.2));
+                        let fill_h = track.height() * v / 2.0;
+                        ui.painter().rect_filled(Rect::from_min_max(pos2(track.left(), track.bottom() - fill_h), track.max), 3.0, t.accent);
+                        ui.painter().circle_filled(pos2(track.center().x, track.bottom() - fill_h), 8.0, Color32::WHITE);
+                        ui.painter().text(pos2(r.center().x, r.bottom() - 16.0), Align2::CENTER_CENTER, format!("{:.0}%", v * 100.0), FontId::proportional(12.0), t.text_normal);
+                        (v, tr.drag_stopped() || tr.clicked())
+                    });
+                    let (v, done) = resp.inner;
+                    if (v - volume).abs() > f32::EPSILON || done {
+                        // Like Discord's: turning a muted stream up unmutes it.
+                        if muted && v > 0.0 {
+                            self.toggle_watch_mute(streamer);
+                        }
+                        self.set_watch_volume(streamer, v, done);
+                    }
+                    let outside = ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !resp.response.rect.contains(p) && !vol.contains(p)));
+                    if outside || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        open = false;
+                    }
+                }
+                ui.data_mut(|d| d.insert_temp(open_id, open));
+            }
         }
     }
 }
@@ -1399,15 +1422,27 @@ mod tests {
 
     #[test]
     fn camera_and_stream_tiles_click_apart() {
-        use TileClick::{Camera, OwnStream, Profile, Stage, Watch};
-        // (stream tile, watched, yours, has a picture)
-        assert_eq!(tile_click(false, true, false, true), Camera, "their camera, while you watch their stream");
-        assert_eq!(tile_click(false, false, false, true), Camera, "their camera, while they're live");
-        assert_eq!(tile_click(false, false, true, true), Camera);
-        assert_eq!(tile_click(false, false, false, false), Profile);
-        assert_eq!(tile_click(true, true, false, true), Stage);
-        assert_eq!(tile_click(true, false, false, false), Watch);
-        assert_eq!(tile_click(true, false, true, true), OwnStream, "your own stream goes onto the stage");
+        use TileClick::{Focus, OwnStream, Stage, Watch};
+        // (stream tile, watched, yours)
+        assert_eq!(tile_click(false, true, false), Focus, "their camera, while you watch their stream");
+        assert_eq!(tile_click(false, false, false), Focus, "their camera, while they're live");
+        assert_eq!(tile_click(false, false, true), Focus);
+        assert_eq!(tile_click(true, true, false), Stage);
+        assert_eq!(tile_click(true, false, false), Watch);
+        assert_eq!(tile_click(true, false, true), OwnStream, "your own stream goes onto the stage");
+    }
+
+    #[test]
+    fn scrolling_tiles_fit_a_short_strip() {
+        // Full tiles stay 200 px wide in a tall call area.
+        let full = scroll_tile_size(vec2(900.0, 500.0));
+        assert_eq!(full, vec2(MIN_TILE_W, MIN_TILE_W * 9.0 / 16.0));
+        // A DM call's member strip is shorter than a tile: the tile shrinks
+        // to the strip's height, keeping 16:9, instead of spilling over it.
+        let strip = scroll_tile_size(vec2(614.0, 67.2));
+        assert!((strip.y - 67.2).abs() < 0.01);
+        assert!((strip.x / strip.y - 16.0 / 9.0).abs() < 0.01);
+        assert!(strip.x < MIN_TILE_W);
     }
 
     #[test]
@@ -1461,7 +1496,12 @@ impl Qucord {
     /// or watched stream (used to switch the DM call panel into grid / stage mode).
     pub fn dm_call_has_video(&self, channel: Id) -> bool {
         let in_call = self.voice.as_ref().is_some_and(|v| v.channel == channel);
-        if in_call && (self.watching.iter().any(|w| w.channel == channel) || self.go_live.as_ref().is_some_and(|g| g.channel == channel) || self.camera.on.is_some()) {
+        if in_call
+            && (self.watching.iter().any(|w| w.channel == channel)
+                || self.go_live.as_ref().is_some_and(|g| g.channel == channel)
+                || self.camera.on.is_some()
+                || self.camera.focused.is_some())
+        {
             return true;
         }
         self.store.voice.get(&channel).is_some_and(|users| {
@@ -1565,8 +1605,14 @@ impl Qucord {
                     }
                 }
                 let resp = ui.interact(av, egui::Id::new(("dm_call_person", id.0)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-                if let (true, Some(user)) = (resp.clicked(), user) {
-                    open = Some((user.clone(), av.right_top()));
+                if resp.clicked() {
+                    if presence == Presence::InCall {
+                        // Someone in the call: onto the stage as "capo", growing
+                        // out of their avatar.
+                        self.focus_camera_from(*id, Some(av));
+                    } else if let Some(user) = user {
+                        open = Some((user.clone(), av.right_top()));
+                    }
                 }
                 if resp.secondary_clicked() && presence == Presence::InCall {
                     menu = Some((*id, resp.interact_pointer_pos().unwrap_or(av.center())));

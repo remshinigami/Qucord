@@ -471,7 +471,7 @@ await test("log paths name no codes", async () => {
   await tick();
   await p.answer(p.api()[0].id, { held: true });
   const y = new p.w.XMLHttpRequest();
-  y.open("GET", "/api/v9/invites/TgKP2PYwc8");
+  y.open("GET", "/api/v9/invites/Ab3dEf9h");
   y.send();
   assert.ok(p.posted.some(m => m.includes("GET /api/v9/invites/… ")), p.posted.join("\n"));
   // (A code that looks like a word, as a vanity invite's does.)

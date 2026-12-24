@@ -2561,7 +2561,6 @@ impl Qucord {
             crate::features::apply_zoom(ui.ctx(), self.prefs.zoom);
             self.save_prefs();
         }
-        self.window_transparency_settings(ui, t);
         ui.add_space(12.0);
         note(ui, t, "Custom themes and QuickCSS are under Qucord → Themes.");
         if related(ui, t, "accessibility", "Accessibility", "Change saturation of colours, enable high-contrast mode and more") {
@@ -2571,19 +2570,11 @@ impl Qucord {
         section(ui, t, 1, "UI Themes");
         note(ui, t, "Changes the look and feel of all of Qucord. Your colour theme stays as it is.");
         let no_glass = self.see_through_unavailable();
-        let glass = super::ui_theme::GlassSettings { transparency: &mut self.prefs.glass_transparency, unfocused: &mut self.prefs.glass_unfocused, unavailable: no_glass };
-        let picked = super::ui_theme::picker(ui, t, self.prefs.ui_theme, glass);
+        let picked = super::ui_theme::picker(ui, t, self.prefs.ui_theme);
         if let Some(theme) = picked.theme {
             self.prefs.ui_theme = theme;
             self.save_prefs();
             self.apply_theme();
-        }
-        if picked.transparency_moved {
-            self.sync_glass();
-        }
-        // (The window follows on the next frame, see `sync_backdrop`.)
-        if picked.transparency_done || picked.unfocused_changed {
-            self.save_prefs();
         }
         if no_glass {
             ui.add_space(8.0);
@@ -3389,10 +3380,6 @@ impl Qucord {
             (None, None) => crate::i18n::tr("Loading the theme's wallpaper…").to_string(),
         };
         note(ui, t, &status);
-        if self.theme_extra.wallpaper_texture.is_some() {
-            self.glass_transparency_slider(ui, t, "theme_wallpaper_clear");
-            note(ui, t, "How much of the wallpaper shows through Qucord's panels.");
-        }
     }
 
     /// Under a theme made for a see-through window (Discord Mica): whether
@@ -3435,51 +3422,6 @@ impl Qucord {
                     self.save_prefs();
                 }
             }
-        }
-        self.glass_transparency_slider(ui, t, "theme_window_clear");
-        note(ui, t, "How much of what is behind Qucord shows through its window.");
-    }
-
-    /// The see-through panels' Transparency (the macOS UI theme's setting too).
-    fn glass_transparency_slider(&mut self, ui: &mut Ui, t: &Theme, id: &str) {
-        let (moved, done) = super::voice_menu::slider_row(ui, t, egui::Id::new(id), "Transparency", &mut self.prefs.glass_transparency, 100.0);
-        if moved {
-            self.sync_glass();
-        }
-        if done {
-            self.save_prefs();
-        }
-    }
-
-    /// Appearance → Window Transparency, for every colour theme.
-    fn window_transparency_settings(&mut self, ui: &mut Ui, t: &Theme) {
-        ui.add_space(16.0);
-        subheading(ui, t, "Window Transparency");
-        note(ui, t, "Let what is behind Qucord, such as your wallpaper, show through your colour theme. 0% turns it off.");
-        if self.theme_brings_transparency() {
-            note(ui, t, "Your theme decides this itself.");
-            return;
-        }
-        let (moved, done) = super::voice_menu::slider_row(ui, t, egui::Id::new("window_transparency"), "Transparency", &mut self.prefs.window_transparency, 100.0);
-        if moved {
-            self.prefs.window_transparency = self.prefs.window_transparency.round();
-            self.sync_glass();
-        }
-        if done {
-            self.save_prefs();
-            // (The text's colours go with it.)
-            self.apply_theme();
-        }
-        if self.prefs.window_transparency <= 0.0 {
-            return;
-        }
-        if cfg!(windows) {
-            if let Some(on) = toggle_row(ui, t, "Blur what is behind", "Text is easier to read over a blurred background. Off shows it sharp.", self.prefs.window_blur) {
-                self.prefs.window_blur = on;
-                self.save_prefs();
-            }
-        } else if !self.window_see_through() {
-            note(ui, t, "Restart Qucord to see it.");
         }
     }
 }
@@ -4246,10 +4188,6 @@ pub fn mic_meter(ui: &mut Ui, level_db: f32, threshold_db: f32, width: f32) {
     }
 }
 
-/// The invite code of Qucord's community server (About's "Join the
-/// Qucord community"; the button is hidden while this is empty).
-const COMMUNITY_INVITE: &str = "TgKP2PYwc8";
-
 impl Qucord {
     fn about_tab(&mut self, ui: &mut Ui, t: &Theme) {
         ui.horizontal(|ui| {
@@ -4268,15 +4206,12 @@ impl Qucord {
                 if star.clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(crate::updater::REPO_PAGE));
                 }
-                if !COMMUNITY_INVITE.is_empty() && primary_button(ui, t, "Join the Qucord community").clicked() {
-                    self.follow_invite(COMMUNITY_INVITE.to_string(), None);
-                }
             });
         });
         ui.add_space(16.0);
         ui.label(crate::i18n::tr("A native Discord client written in Rust with egui. No Electron, no web runtime."));
         ui.add_space(8.0);
-        ui.label(crate::i18n::tr("Qucord is Qucord's mod system, inspired by Vencord. Turn its plugins on and off under Qucord Plugins."));
+        ui.label(crate::i18n::tr("Qucord comes with its own mod system, inspired by Vencord. Turn its plugins on and off under Qucord Plugins."));
         ui.add_space(12.0);
         ui.label(
             RichText::new(crate::i18n::tr("Unofficial and not endorsed by Discord. Third-party clients are against Discord's Terms of Service; use at your own risk.")).color(t.text_muted),
@@ -4341,9 +4276,9 @@ impl Qucord {
         }
     }
 
-    /// Settings → Update: the installed version, one-click updates (download,
-    /// swap the program, restart keeping login and settings) and the release
-    /// notes, in English, as written on GitHub.
+    /// Settings → Update: the installed version, one-click updates (download
+    /// the installer, run it in the background, restart keeping login and
+    /// settings) and the release notes, in English, as written on GitHub.
     fn update_tab(&mut self, ui: &mut Ui, t: &Theme) {
         use crate::updater::Status;
         let current = env!("CARGO_PKG_VERSION");
@@ -4380,14 +4315,14 @@ impl Qucord {
                 crate::i18n::trf("Downloading Qucord {version}\u{2026}", &[("version", version)]),
                 crate::i18n::trf("{done} of {total} MB", &[("done", &format!("{:.1}", mb(*done))), ("total", &format!("{:.1}", mb(*total)))]),
             ),
-            Status::Installing(version) => (crate::i18n::trf("Installing Qucord {version}\u{2026}", &[("version", version)]), "Qucord restarts by itself as soon as it's in place.".into()),
+            Status::Installing(version) => (crate::i18n::trf("Installing Qucord {version}\u{2026}", &[("version", version)]), "Qucord is running the new installer in the background. You can keep using it while it finishes.".into()),
             Status::Ready(version) => (
                 crate::i18n::trf("Qucord {version} is ready", &[("version", version)]),
                 "It's installed and starts the next time Qucord does. Restart to use it now: your login and settings stay as they are.".into(),
             ),
             Status::Found(version) => (
                 crate::i18n::trf("Qucord {version} is out", &[("version", version)]),
-                "Click Update: Qucord downloads it, puts it in place and restarts by itself, keeping your login, settings and plugins.".into(),
+                "Click Update: Qucord downloads the new installer and puts it in place, keeping your login, settings and plugins.".into(),
             ),
             Status::Available(version) => (
                 crate::i18n::trf("Qucord {version} is out", &[("version", version)]),

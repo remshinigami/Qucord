@@ -5245,15 +5245,9 @@ impl Qucord {
     }
 
     /// The window is see-through because of Appearance → Window
-    /// Transparency: for any theme that doesn't bring its own.
+    /// Transparency: removed from Appearance, so never (old prefs are ignored).
     pub(crate) fn own_transparency(&self) -> bool {
-        self.prefs.window_transparency > 0.0 && !self.theme_brings_transparency()
-    }
-
-    /// The UI theme or the colour theme decides what shows through the
-    /// window (a CSS theme's wallpaper included).
-    pub(crate) fn theme_brings_transparency(&self) -> bool {
-        self.prefs.ui_theme.see_through() || self.theme_extra.wallpaper_texture.is_some() || self.theme_report.as_ref().is_some_and(|r| r.clear_window)
+        false
     }
 
     /// How see-through the panels are (when they are), 0 to 1, with text
@@ -6088,12 +6082,6 @@ impl eframe::App for Qucord {
             }
         }
         self.tray_actions(ctx);
-        // The Update page's download finished: restart into the new version
-        // (asking first when it would leave a call, as the title bar does).
-        if self.updater.as_ref().is_some_and(|u| u.take_restart()) {
-            log::info!("updater: restarting into the new version");
-            self.install_update(ctx);
-        }
         // Custom Keybinds' toggles pressed (in any app).
         let pressed = crate::hotkey::take_toggles();
         if pressed.any() && self.screen == Screen::Main && !self.recording_toggle_key() {

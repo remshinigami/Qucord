@@ -1074,15 +1074,6 @@ pub fn windows_title_bar(dir: Option<&Path>) -> bool {
         .unwrap_or(false)
 }
 
-/// Whether "Window Transparency" is on, read before the window is made: off
-/// Windows only a window made transparent can be see-through.
-#[cfg(not(windows))]
-pub fn window_transparency_on(dir: Option<&Path>) -> bool {
-    dir.and_then(|d| std::fs::read_to_string(d.join("prefs.json")).ok())
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .is_some_and(|v| v["window_transparency"].as_f64().is_some_and(|p| p > 0.0))
-}
-
 pub fn save_prefs(dir: Option<&Path>, prefs: &LocalPrefs) {
     let Some(d) = dir else { return };
     let Ok(now) = serde_json::to_value(prefs) else { return };

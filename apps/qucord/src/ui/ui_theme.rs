@@ -192,28 +192,11 @@ pub const TRANSPARENCY: f32 = 50.0;
 pub struct Picked {
     /// The card clicked.
     pub theme: Option<UiTheme>,
-    /// The transparency slider moved (show it now) / was let go (save it).
-    pub transparency_moved: bool,
-    pub transparency_done: bool,
-    /// "Stay see-through when unfocused" was flipped.
-    pub unfocused_changed: bool,
-}
-
-/// The see-through theme's own settings, under its card's cog.
-pub struct GlassSettings<'a> {
-    /// How see-through, in percent.
-    pub transparency: &'a mut f32,
-    /// See-through while another window is active too.
-    pub unfocused: &'a mut bool,
-    /// This system can't show it.
-    pub unavailable: bool,
 }
 
 /// Settings → Appearance → UI Themes: a card per theme with a picture of
-/// Qucord in it, its name and what it changes. The see-through theme's
-/// card has a cog for how see-through it is and whether it stays so while
-/// another window is active (`glass`).
-pub fn picker(ui: &mut Ui, t: &Theme, selected: UiTheme, mut glass: GlassSettings) -> Picked {
+/// Qucord in it, its name and what it changes.
+pub fn picker(ui: &mut Ui, t: &Theme, selected: UiTheme) -> Picked {
     const GAP: f32 = 16.0;
     // Three to a row, like the colour swatches leave room for more themes.
     let card_w = ((ui.available_width() - 2.0 * GAP) / 3.0).floor().max(120.0);
@@ -222,12 +205,9 @@ pub fn picker(ui: &mut Ui, t: &Theme, selected: UiTheme, mut glass: GlassSetting
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = GAP;
         for theme in UiTheme::ALL {
-            let (resp, cog) = card(ui, t, theme, theme == selected, vec2(card_w, preview_h));
+            let resp = card(ui, t, theme, theme == selected, vec2(card_w, preview_h));
             if resp.clicked() && theme != selected {
                 out.theme = Some(theme);
-            }
-            if let Some(cog) = cog {
-                glass_popover(ui, t, &cog, &mut glass, &mut out);
             }
         }
     });
@@ -235,8 +215,7 @@ pub fn picker(ui: &mut Ui, t: &Theme, selected: UiTheme, mut glass: GlassSetting
 }
 
 /// One theme's card: the picture, then its name and description, centred.
-/// Also returns its cog, on a see-through theme.
-fn card(ui: &mut Ui, t: &Theme, theme: UiTheme, selected: bool, preview: egui::Vec2) -> (egui::Response, Option<egui::Response>) {
+fn card(ui: &mut Ui, t: &Theme, theme: UiTheme, selected: bool, preview: egui::Vec2) -> egui::Response {
     let name = theme.name();
     let desc = crate::i18n::tr(theme.description());
     let name_galley = ui.painter().layout(name, crate::style::medium(16.0), t.header_primary, preview.x);
@@ -245,16 +224,11 @@ fn card(ui: &mut Ui, t: &Theme, theme: UiTheme, selected: bool, preview: egui::V
     let (rect, resp) = ui.allocate_exact_size(vec2(preview.x, height), Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     if !ui.is_rect_visible(rect) {
-        return (resp, None);
+        return resp;
     }
     let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
     let frame = Rect::from_min_size(rect.min, preview);
     let window = frame.shrink(8.0);
-    // (Its own click target, on top of the card's.)
-    let cog = theme.see_through().then(|| {
-        let at = Rect::from_center_size(pos2(window.right() - 16.0, window.top() + 16.0), vec2(26.0, 26.0));
-        ui.interact(at, resp.id.with("cog"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(crate::i18n::tr("Settings"))
-    });
     let p = ui.painter();
     // The card, as the Default Themes swatches draw theirs: a hairline that
     // lightens on hover, the theme's accent with a check when picked.
@@ -275,17 +249,11 @@ fn card(ui: &mut Ui, t: &Theme, theme: UiTheme, selected: bool, preview: egui::V
         p.circle_filled(c, 10.0, t.accent);
         p.text(c, Align2::CENTER_CENTER, icon::CHECK, icon_font(11.0), Color32::WHITE);
     }
-    if let Some(cog) = &cog {
-        let open = ui.memory(|m| m.is_popup_open(popover_id(cog)));
-        let c = cog.rect.center();
-        p.circle_filled(c, 13.0, Color32::from_black_alpha(if cog.hovered() || open { 210 } else { 150 }));
-        p.text(c, Align2::CENTER_CENTER, icon::SETTINGS, icon_font(15.0), Color32::WHITE);
-    }
     let name_at = pos2(rect.center().x - name_galley.size().x / 2.0, frame.bottom() + 10.0);
     let desc_at = pos2(rect.center().x - desc_galley.size().x / 2.0, name_at.y + name_galley.size().y + 2.0);
     p.galley(name_at, name_galley, t.header_primary);
     p.galley(desc_at, desc_galley, t.text_muted);
-    (resp, cog)
+    resp
 }
 
 /// The size of the theme pictures, in pixels (a 1300 × 800 window).
@@ -334,71 +302,6 @@ fn paint_picture(ui: &Ui, theme: UiTheme, window: Rect) {
         .uv(Rect::from_min_size(egui::Pos2::ZERO, uv))
         .rounding(6.0)
         .paint_at(ui, window);
-}
-
-fn popover_id(cog: &egui::Response) -> egui::Id {
-    cog.id.with("transparency")
-}
-
-/// Under the cog: how see-through the window is, on Discord's slider, and
-/// whether it stays see-through while another window is active. Closes on a
-/// click elsewhere or Esc.
-fn glass_popover(ui: &Ui, t: &Theme, cog: &egui::Response, glass: &mut GlassSettings, out: &mut Picked) {
-    let id = popover_id(cog);
-    if cog.clicked() {
-        // (An egui popup, so the Settings window lets it stay on top.)
-        ui.memory_mut(|m| m.toggle_popup(id));
-    }
-    if !ui.memory(|m| m.is_popup_open(id)) {
-        return;
-    }
-    const WIDTH: f32 = 280.0;
-    let at = pos2(cog.rect.right() + 8.0 - WIDTH, cog.rect.bottom() + 8.0);
-    let area = egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(at).constrain(true).show(ui.ctx(), |ui| {
-        egui::Frame::none()
-            .fill(t.bg_floating)
-            .rounding(8.0)
-            .stroke(Stroke::new(1.0_f32, t.border_subtle))
-            .shadow(egui::epaint::Shadow { offset: vec2(0.0, 6.0), blur: 20.0, spread: 0.0, color: Color32::from_black_alpha(100) })
-            .inner_margin(egui::Margin { left: 8.0, right: 8.0, top: 4.0, bottom: 12.0 })
-            .show(ui, |ui| {
-                ui.set_width(WIDTH - 16.0);
-                let (moved, done) = super::voice_menu::slider_row(ui, t, id.with("slider"), "Transparency", glass.transparency, 100.0);
-                out.transparency_moved |= moved;
-                out.transparency_done |= done;
-                let note = |ui: &mut Ui, text: &str| {
-                    ui.horizontal(|ui| {
-                        ui.add_space(8.0);
-                        ui.add(egui::Label::new(egui::RichText::new(crate::i18n::tr(text)).size(12.0).color(t.text_muted)).wrap());
-                    });
-                };
-                note(ui, "How much of what is behind Qucord shows through its window.");
-                ui.add_space(14.0);
-                ui.horizontal_top(|ui| {
-                    ui.add_space(8.0);
-                    let text_w = ui.available_width() - 40.0 - 16.0;
-                    ui.vertical(|ui| {
-                        ui.set_width(text_w);
-                        let label = egui::RichText::new(crate::i18n::tr("Stay see-through when unfocused")).font(crate::style::medium(14.0)).color(t.text_normal);
-                        ui.add(egui::Label::new(label).wrap());
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                        ui.add_space(8.0);
-                        out.unfocused_changed |= super::settings::switch(ui, t, glass.unfocused).changed();
-                    });
-                });
-                ui.add_space(4.0);
-                note(ui, "When off, Qucord turns solid while you use another window, like Windows' own see-through windows.");
-                if glass.unavailable {
-                    ui.add_space(6.0);
-                    note(ui, "The see-through window needs Windows 11 22H2 or later, so here the panels stay opaque.");
-                }
-            });
-    });
-    let pressed_elsewhere = ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p) && !cog.rect.contains(p)));
-    if pressed_elsewhere || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-        ui.memory_mut(|m| m.close_popup());
-    }
 }
 
 /// Dev aid (`QUCORD_DEV_WALLPAPER=1`): a soft wallpaper of four colours

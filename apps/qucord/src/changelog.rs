@@ -9,20 +9,35 @@ pub struct Release {
     pub notes: &'static str,
 }
 
-pub const RELEASES: &[Release] = &[Release {
+pub const RELEASES: &[Release] = &[
+    Release {
+        version: "1.0.1",
+        notes: r#"### Added
+- Clicking someone in a voice call — their tile, or their avatar in a DM call — now brings them onto the big stage view with a short animation. Right-click still opens their menu and profile.
+
+### Changed
+- Removed the transparency controls from Settings → Appearance: Window Transparency and the see-through theme's transparency options are gone.
+
+### Fixed
+- Fixed updates that restarted on the new version but still showed the old one; the installer now replaces the app with the new build.
+- Friend requests now show a visible confirmation: the add button turns into a green check, and the full profile shows a disabled "Friend Request Sent" button.
+- Fixed visual glitches in DM voice calls when streaming or turning cameras on, including the stage's member strip tiles being cut off."#,
+    },
+    Release {
     version: "1.0.0",
     notes: r#"### Added
 - New **Update** section in Settings: see the installed version, check for a new release, read what changed and update with one click.
-- Updating downloads the new `qucord.exe`, replaces the running program and restarts Qucord, keeping your login, settings, plugins and themes.
+- Qucord now comes with a Windows installer (**QucordSetup**): it installs Qucord in your Programs folder, adds desktop and Start menu shortcuts and adds Qucord to Installed apps.
+- Updating downloads the new installer, installs it and restarts Qucord, keeping your login, settings, plugins and themes.
 
 ### Changed
 - The app is now called **Qucord**, with a new Q logo, icon and website to match.
 - Qucord now starts at version 1.0.0. After 1.0.9 the next version is 1.1.0.
 
 ### Fixed
-- Fixed sign-in failing with a 403 "internal network error": Qucord no longer uses the emulated browser connection that Discord's edge rejects.
-- Fixed updates for the portable `qucord.exe`: Qucord updates itself straight from its GitHub releases."#,
-}];
+- Fixed sign-in failing with a 403 "internal network error": Qucord no longer uses the emulated browser connection that Discord's edge rejects."#,
+    },
+];
 
 /// The notes written into the app for `version`, if it's one of the releases
 /// listed here.

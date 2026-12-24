@@ -630,6 +630,21 @@ fn card_button(ui: &mut Ui, rect: Rect, id: egui::Id, glyph: Option<&str>, tip: 
     resp.on_hover_text(crate::i18n::tr(tip))
 }
 
+/// The confirmation state of the friend button once the request is sent: a
+/// green check (round on a banner card, square on the full profile), not
+/// clickable, so "sent" reads at a glance and not only in the tooltip.
+fn sent_button(ui: &mut Ui, rect: Rect, id: egui::Id, tip: &str, round: bool) -> egui::Response {
+    let resp = ui.interact(rect, id, Sense::click());
+    let green = Color32::from_rgb(0x23, 0xa5, 0x5a);
+    if round {
+        ui.painter().circle(rect.center(), 16.0, green, Stroke::new(1.0_f32, crate::style::rgba(255, 255, 255, 40)));
+    } else {
+        ui.painter().rect(rect, 8.0, green, Stroke::new(1.0_f32, crate::style::rgba(255, 255, 255, 20)));
+    }
+    ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::CHECK, icon_font(16.0), Color32::WHITE);
+    resp.on_hover_text(crate::i18n::tr(tip))
+}
+
 /// A profile's open "More" menu (Discord's user-profile-overflow-menu).
 pub struct ProfileMore {
     pub user: User,
@@ -832,7 +847,7 @@ impl Qucord {
                 }
             }
             Some(4) => {
-                card_button(ui, rect, fid, Some(icon::USER_PLUS), "Friend Request Sent", round);
+                sent_button(ui, rect, fid, "Friend Request Sent", round);
             }
             Some(2) => {}
             _ => {
@@ -1800,7 +1815,8 @@ impl Qucord {
                 ui.add_space(24.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    let stranger = self.store.relationships.get(&user.id).is_none_or(|r| r.kind == 0);
+                    let relation = self.store.relationships.get(&user.id).map_or(0, |r| r.kind);
+                    let stranger = relation == 0;
                     // A primary button: 12 px in, a 16 px icon, 4 px, 14 px medium.
                     let primary = |ui: &mut Ui, glyph: &str, text: &str| -> egui::Response {
                         let label = ui.painter().layout_no_wrap(crate::i18n::tr(text).into(), crate::style::medium(14.0), Color32::WHITE);
@@ -1822,6 +1838,18 @@ impl Qucord {
                         if primary(ui, icon::USER_PLUS, "Add Friend").clicked() {
                             out.friend = Some(true);
                         }
+                        let (mr, _) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::hover());
+                        out.message |= card_button(ui, mr, egui::Id::new(("profile_message_full", user.id.0)), Some(icon::MESSAGE), "Message", false).clicked();
+                    } else if relation == 4 {
+                        // Request sent: Discord's disabled "Friend Request Sent"
+                        // with a check, then the square Message button.
+                        let label = ui.painter().layout_no_wrap(crate::i18n::tr("Friend Request Sent").into(), crate::style::medium(14.0), crate::style::rgba(255, 255, 255, 190));
+                        let (r, resp) = ui.allocate_exact_size(vec2(12.0 + 16.0 + 4.0 + label.size().x + 12.0, 32.0), Sense::click());
+                        ui.painter().rect(r, 8.0, overlay(0.12), Stroke::new(1.0_f32, crate::style::rgba(151, 151, 159, 10)));
+                        let slot = Rect::from_center_size(pos2(r.left() + 20.0, r.center().y), vec2(16.0, 16.0));
+                        super::paint_icon(ui.painter(), slot, icon::CHECK, crate::style::rgba(255, 255, 255, 190));
+                        ui.painter().galley(pos2(r.left() + 32.0, r.center().y - label.size().y / 2.0), label, crate::style::rgba(255, 255, 255, 190));
+                        resp.on_hover_text(crate::i18n::tr("Friend Request Sent"));
                         let (mr, _) = ui.allocate_exact_size(vec2(32.0, 32.0), Sense::hover());
                         out.message |= card_button(ui, mr, egui::Id::new(("profile_message_full", user.id.0)), Some(icon::MESSAGE), "Message", false).clicked();
                     } else {

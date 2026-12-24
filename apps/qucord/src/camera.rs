@@ -37,6 +37,9 @@ pub struct CameraState {
     remote: std::collections::HashMap<u64, (Option<egui::TextureHandle>, u64)>,
     /// The camera on the call's stage (clicking a camera tile, as in Discord).
     pub focused: Option<discord::model::Id>,
+    /// Where the focused tile was when it was clicked, and when: the stage
+    /// grows out of it (`focus_camera_from`).
+    pub focus_from: Option<(discord::model::Id, egui::Rect, f64)>,
     /// The stage's picture (that camera, or your own stream) fills the screen.
     pub fullscreen: bool,
 }
@@ -328,14 +331,49 @@ impl Qucord {
     /// stage, as in Discord; the same tile (or "Unfocus This Person") again
     /// goes back to the grid.
     pub fn focus_camera(&mut self, user: discord::model::Id) {
+        self.focus_camera_from(user, None);
+    }
+
+    /// [`Self::focus_camera`], growing the stage out of `from` (the tile that
+    /// was clicked) with a short ease-out.
+    pub fn focus_camera_from(&mut self, user: discord::model::Id, from: Option<egui::Rect>) {
         if self.camera.focused == Some(user) {
             self.camera.focused = None;
+            self.camera.focus_from = None;
         } else {
             self.camera.focused = Some(user);
+            self.camera.focus_from = from.map(|rect| (user, rect, self.ctx.input(|i| i.time)));
             // A stream on the stage makes room (it plays on in its tile).
             self.golive_ui.stream_grid = true;
             self.golive_ui.own_stage = false;
+            self.ctx.request_repaint();
         }
+    }
+
+    /// The stage rect while it grows out of the clicked tile (0.22 s, ease-out),
+    /// then `stage` itself.
+    fn focus_anim_rect(&mut self, ctx: &egui::Context, user: discord::model::Id, stage: egui::Rect) -> egui::Rect {
+        let Some((who, from, started)) = self.camera.focus_from else { return stage };
+        if who != user {
+            return stage;
+        }
+        if crate::ui::REDUCED_MOTION.load(std::sync::atomic::Ordering::Relaxed) {
+            self.camera.focus_from = None;
+            return stage;
+        }
+        let t = ((ctx.input(|i| i.time) - started) / 0.22).clamp(0.0, 1.0) as f32;
+        if t >= 1.0 {
+            self.camera.focus_from = None;
+            return stage;
+        }
+        let e = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+        let mix = |a: f32, b: f32| a + (b - a) * e;
+        let rect = egui::Rect::from_min_max(
+            egui::pos2(mix(from.min.x, stage.min.x), mix(from.min.y, stage.min.y)),
+            egui::pos2(mix(from.max.x, stage.max.x), mix(from.max.y, stage.max.y)),
+        );
+        ctx.request_repaint();
+        rect
     }
 
     /// The focused camera, or your own stream, big, above a strip of the call's
@@ -356,6 +394,8 @@ impl Qucord {
             return strip_rect;
         }
         let ctx = ui.ctx().clone();
+        // Clicking a tile grows the stage out of it.
+        let stage = self.focus_anim_rect(&ctx, user, stage);
         let picture = if own { self.own_stream_texture(&ctx) } else { self.camera_picture(&ctx, user) };
         let Some(tex) = picture else {
             if own {
